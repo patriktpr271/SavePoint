@@ -35,10 +35,10 @@ namespace SavePoint.Host.Controllers
 			// Validate sort parameters
 			if (!string.IsNullOrEmpty(sortBy))
 			{
-				var validSortFields = new[] { "name", "rating", "releasedate" };
+				var validSortFields = new[] { "name", "rating", "releasedate", "popularity" };
 				if (!validSortFields.Contains(sortBy.ToLower()))
 				{
-					return BadRequest(new { Message = "Invalid sortBy field. Valid options: name, rating, releaseDate" });
+					return BadRequest(new { Message = "Invalid sortBy field. Valid options: name, rating, releaseDate, popularity" });
 				}
 			}
 

@@ -4,6 +4,7 @@ using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Games;
 using SavePoint.Common.Enums;
+using SavePoint.Common.Helpers;
 using SavePoint.Entities.Popularity;
 
 namespace SavePoint.BusinessLogic.Services
@@ -83,7 +84,7 @@ namespace SavePoint.BusinessLogic.Services
 				// Get games updated after the specified date
 				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
 					 IGDBClient.Endpoints.Games,
-					 $"fields id,name,summary,cover.*,first_release_date,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher,updated_at; " +
+					 $"fields id,name,summary,cover.*,first_release_date,total_rating,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher,updated_at; " +
 					 $"where updated_at >= {unixTimestamp}; " +
 					 $"sort updated_at asc; " +
 					 $"limit {BATCH_SIZE}; offset {offset};"
@@ -184,6 +185,45 @@ namespace SavePoint.BusinessLogic.Services
 		}
 
 		/// <summary>
+		/// IGDB's total_rating combines critic and user scores on a 0–100 scale; SavePoint stores 0–10.
+		/// 0 means "no rating" (the frontend shows N/A).
+		/// </summary>
+		public static double ToTenPointRating(double? igdbTotalRating) =>
+			igdbTotalRating is > 0 ? Math.Round(igdbTotalRating.Value / 10.0, 1) : 0;
+
+		public async Task<int> BackfillMissingRatingsAsync()
+		{
+			// IGDB accepts up to 500 ids per query.
+			const int idsPerRequest = 500;
+
+			var externalIds = await _gameRepository.GetExternalIdsWithoutRatingAsync();
+			Console.WriteLine($"Rating backfill: {externalIds.Count} games have no rating");
+
+			var totalUpdated = 0;
+			foreach (var chunk in externalIds.Chunk(idsPerRequest))
+			{
+				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
+					IGDBClient.Endpoints.Games,
+					$"fields id,total_rating; where id = ({string.Join(",", chunk)}) & total_rating != null; limit {idsPerRequest};"
+				));
+
+				var ratings = games
+					.Where(g => g?.Id != null)
+					.Select(g => (Id: g.Id!.Value, Rating: ToTenPointRating(g.TotalRating)))
+					.Where(x => x.Rating > 0)
+					.ToDictionary(x => x.Id, x => x.Rating);
+
+				if (ratings.Count > 0)
+				{
+					totalUpdated += await _gameRepository.SetRatingsByExternalIdAsync(ratings);
+				}
+			}
+
+			Console.WriteLine($"Rating backfill: set ratings for {totalUpdated} games");
+			return totalUpdated;
+		}
+
+		/// <summary>
 		/// One-time full database sync - imports all games that don't exist in database
 		/// Does not use date filtering, only checks by external game ID
 		/// </summary>
@@ -217,7 +257,7 @@ namespace SavePoint.BusinessLogic.Services
 				// Get all games (no date filter)
 				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
 					 IGDBClient.Endpoints.Games,
-					 $"fields id,name,summary,cover.*,first_release_date,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher; " +
+					 $"fields id,name,summary,cover.*,first_release_date,total_rating,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher; " +
 					 $"sort id asc; " +
 					 $"limit {BATCH_SIZE}; offset {offset};"
 				));
@@ -513,7 +553,8 @@ namespace SavePoint.BusinessLogic.Services
 			IEnumerable<Platform> platformList, 
 			IEnumerable<Company> companyList)
 		{
-			var coverUrl = game.Cover?.Value?.Url;
+			// IGDB hands back a 90x90 thumbnail URL; ask for the full-size cover instead.
+			var coverUrl = IgdbImageUrl.ToCoverUrl(game.Cover?.Value?.Url);
 			var genresExternalIds = game.Genres?.Ids;
 			var platformsExternalIds = game.Platforms?.Ids;
 
@@ -589,6 +630,7 @@ namespace SavePoint.BusinessLogic.Services
 				Name = game.Name,
 				Summary = game.Summary,
 				CoverUrl = coverUrl,
+				Rating = ToTenPointRating(game.TotalRating),
 				ReleaseDate = game.FirstReleaseDate?.UtcDateTime ?? DateTime.MinValue,
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow,

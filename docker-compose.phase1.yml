@@ -19,8 +19,11 @@ services:
   backend:
     build:
       context: ./SavePointBackend
-      dockerfile: Dockerfile
+      dockerfile: SavePoint.Host/Dockerfile
     container_name: savepoint-backend
+    # SQL Server reports healthy slightly before an existing database can be opened;
+    # retry instead of staying down if the first migration attempt loses that race.
+    restart: on-failure
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080

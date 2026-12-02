@@ -28,5 +28,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// Does not use date filtering, only checks by external game ID
 		/// </summary>
 		Task ImportAllGamesFullSyncAsync();
+
+		/// <summary>
+		/// Fills in Rating for games imported before ratings were requested from IGDB.
+		/// Returns the number of games that got a rating.
+		/// </summary>
+		Task<int> BackfillMissingRatingsAsync();
 	}
 }

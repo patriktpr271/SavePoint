@@ -129,10 +129,20 @@ namespace SavePoint.DAL.Repositories
 					? query.OrderByDescending(g => g.Rating)
 					: query.OrderBy(g => g.Rating),
 				
-				"releasedate" => isDescending 
+				"releasedate" => isDescending
 					? query.OrderByDescending(g => g.ReleaseDate)
 					: query.OrderBy(g => g.ReleaseDate),
-				
+
+				// Most visited on IGDB (popularity type 1), the same signal as the home page's
+				// "Most visited" row. Games without that score sort last; name breaks ties.
+				"popularity" => isDescending
+					? query
+						.OrderByDescending(g => g.Popularities.Where(p => p.PopularityType == 1).Max(p => (decimal?)p.PopularityScore) ?? -1)
+						.ThenBy(g => g.Name)
+					: query
+						.OrderBy(g => g.Popularities.Where(p => p.PopularityType == 1).Max(p => (decimal?)p.PopularityScore) ?? decimal.MaxValue)
+						.ThenBy(g => g.Name),
+
 				// Default sorting by name ascending
 				_ => query.OrderBy(g => g.Name)
 			};
@@ -259,6 +269,33 @@ namespace SavePoint.DAL.Repositories
 				.ToListAsync();
 			
 			return new HashSet<long>(existingIds);
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutRatingAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && g.Rating == 0)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetRatingsByExternalIdAsync(IReadOnlyDictionary<long, double> ratingsByExternalId)
+		{
+			// One query to load the batch and one batched save, instead of a statement per game.
+			var ids = ratingsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			var now = DateTime.UtcNow;
+			foreach (var game in games)
+			{
+				game.Rating = ratingsByExternalId[game.ExternalId!.Value];
+				game.UpdatedAt = now;
+			}
+
+			await _context.SaveChangesAsync();
+			return games.Count;
 		}
 
 		public async Task<Game?> GetByExternalIdAsync(long? externalId)

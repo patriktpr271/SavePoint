@@ -31,5 +31,11 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		
 		// Add batch method for checking existing games
 		Task<HashSet<long>> GetExistingExternalIdsAsync(IEnumerable<long> externalIds);
+
+		/// <summary>IGDB ids of all games that have no rating stored yet (Rating == 0).</summary>
+		Task<List<long>> GetExternalIdsWithoutRatingAsync();
+
+		/// <summary>Sets Rating for the games with the given IGDB ids. Returns the number of rows updated.</summary>
+		Task<int> SetRatingsByExternalIdAsync(IReadOnlyDictionary<long, double> ratingsByExternalId);
 	}
 }

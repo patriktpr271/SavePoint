@@ -235,43 +235,49 @@ namespace SavePoint.BusinessLogic.Services
 			return true;
 		}
 
+		private static readonly Dictionary<string, (string Name, string Description)> DefaultLists = new()
+		{
+			["WantToPlay"] = ("Want to Play", "Games I want to play in the future"),
+			["Finished"] = ("Finished", "Games I have completed"),
+		};
+
 		public async Task CreateDefaultListsForUserAsync(string userId)
 		{
-			// Create "Want to Play" list
-			var wantToPlayList = new UserList
+			await EnsureDefaultListAsync(userId, "WantToPlay");
+			await EnsureDefaultListAsync(userId, "Finished");
+		}
+
+		/// <summary>
+		/// Returns the user's built-in list of this type, creating it if it's missing.
+		/// Registration creates both lists, but accounts made another way (e.g. the seeded admin)
+		/// would otherwise be unable to track games at all.
+		/// </summary>
+		private async Task<UserList?> EnsureDefaultListAsync(string userId, string defaultListType)
+		{
+			var existing = await _userListRepository.GetUserDefaultListAsync(userId, defaultListType);
+			if (existing != null || !DefaultLists.TryGetValue(defaultListType, out var meta))
+				return existing;
+
+			return await _userListRepository.CreateAsync(new UserList
 			{
 				Id = Guid.NewGuid(),
-				Name = "Want to Play",
-				Description = "Games I want to play in the future",
+				Name = meta.Name,
+				Description = meta.Description,
 				UserId = userId,
 				IsPublic = true,
 				IsDefault = true,
-				DefaultListType = "WantToPlay",
+				DefaultListType = defaultListType,
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow
-			};
-
-			// Create "Finished" list
-			var finishedList = new UserList
-			{
-				Id = Guid.NewGuid(),
-				Name = "Finished",
-				Description = "Games I have completed",
-				UserId = userId,
-				IsPublic = true,
-				IsDefault = true,
-				DefaultListType = "Finished",
-				CreatedAt = DateTime.UtcNow,
-				UpdatedAt = DateTime.UtcNow
-			};
-
-			await _userListRepository.CreateAsync(wantToPlayList);
-			await _userListRepository.CreateAsync(finishedList);
+			});
 		}
 
 		public async Task<UserListDto?> GetUserDefaultListAsync(string userId, string defaultListType, string? currentUserId = null)
 		{
-			var userList = await _userListRepository.GetUserDefaultListAsync(userId, defaultListType);
+			// Users asking for their own built-in list get it created on demand.
+			var userList = userId == currentUserId
+				? await EnsureDefaultListAsync(userId, defaultListType)
+				: await _userListRepository.GetUserDefaultListAsync(userId, defaultListType);
 			if (userList == null)
 				return null;
 
@@ -295,7 +301,7 @@ namespace SavePoint.BusinessLogic.Services
 		{
 			try
 			{
-				var wantToPlayList = await _userListRepository.GetUserDefaultListAsync(userId, "WantToPlay");
+				var wantToPlayList = await EnsureDefaultListAsync(userId, "WantToPlay");
 				if (wantToPlayList == null)
 					return false;
 
@@ -312,7 +318,7 @@ namespace SavePoint.BusinessLogic.Services
 		{
 			try
 			{
-				var finishedList = await _userListRepository.GetUserDefaultListAsync(userId, "Finished");
+				var finishedList = await EnsureDefaultListAsync(userId, "Finished");
 				if (finishedList == null)
 					return false;
 
@@ -327,8 +333,8 @@ namespace SavePoint.BusinessLogic.Services
 
 		public async Task<bool> MoveGameToFinished(Guid gameId, string userId)
 		{
-			var wantToPlayList = await _userListRepository.GetUserDefaultListAsync(userId, "WantToPlay");
-			var finishedList = await _userListRepository.GetUserDefaultListAsync(userId, "Finished");
+			var wantToPlayList = await EnsureDefaultListAsync(userId, "WantToPlay");
+			var finishedList = await EnsureDefaultListAsync(userId, "Finished");
 			
 			if (wantToPlayList == null || finishedList == null)
 				return false;

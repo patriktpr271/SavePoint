@@ -24,6 +24,7 @@ namespace SavePoint.BusinessLogic.Services
         private const string JOB_TYPE_GAMES_WITH_POPULARITY = "GamesWithPopularity";
         private const string JOB_TYPE_BASE_DATA = "BaseData";
         private const string JOB_TYPE_FULL_SYNC = "FullDatabaseSync";
+        private const string JOB_TYPE_RATING_BACKFILL = "RatingBackfill";
 
         public BackgroundJobService(
             IIGDBImportService importService,
@@ -103,6 +104,25 @@ namespace SavePoint.BusinessLogic.Services
                 TimeZoneInfo.Utc,
                 "import"
             );
+
+            // 5. Rating backfill: registered for a "Trigger now" button, and enqueued once
+            //    automatically until a run has succeeded.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-rating-backfill",
+                service => service.BackfillMissingRatings(),
+                "0 3 1 1 *",
+                TimeZoneInfo.Utc,
+                "import"
+            );
+            var lastBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_RATING_BACKFILL);
+            // A restart mid-run leaves that run to Hangfire's own retry; don't queue a second one.
+            var recentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_RATING_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastBackfill == null && !recentlyStarted)
+            {
+                _logger.LogInformation("No successful rating backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillMissingRatings());
+            }
 
             _logger.LogInformation("Recurring jobs setup completed successfully");
         }
@@ -318,6 +338,36 @@ namespace SavePoint.BusinessLogic.Services
             {
                 await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
                 _logger.LogError(ex, "Full base-data sync job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: games imported before ratings were requested from IGDB have Rating = 0.
+        /// Enqueued automatically at startup until it has succeeded once; can also be triggered
+        /// from the Hangfire dashboard.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)] // never two at once: they'd hit IGDB's rate limit
+        [DisplayName("Backfill missing game ratings")]
+        public async Task BackfillMissingRatings()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_RATING_BACKFILL);
+            try
+            {
+                var updated = 0;
+                await ExecuteImportStep(jobRun, "Rating backfill",
+                    async () => { updated = await _importService.BackfillMissingRatingsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { RatingsSet = updated });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Rating backfill job {JobId} set ratings for {Count} games", jobRun.Id, updated);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Rating backfill job {JobId} failed", jobRun.Id);
                 throw;
             }
         }
