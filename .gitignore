@@ -82,3 +82,9 @@ override.tf.json
 *_override.tf
 *_override.tf.json
 
+/TESTING-COMPLETE-OVERVIEW.md
+/SavePointFrontend/QUICKSTART-TESTING.md
+/SavePointFrontend/TESTING.md
+
+# Local tooling caches
+*.lscache
