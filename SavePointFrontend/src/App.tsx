@@ -3,6 +3,9 @@ import VideogamesPage from './pages/VideogamesPage';
 import UserProfilePage from './pages/UserProfilePage';
 import UserListsPage from './pages/UserListsPage';
 import ListDetailPage from './pages/ListDetailPage';
+import AdminLayout from './pages/admin/AdminLayout';
+import AdminOverviewPage from './pages/admin/AdminOverviewPage';
+import AdminUsersPage from './pages/admin/AdminUsersPage';
 import Navbar from './components/navbar';
 import HomeScreen from './components/HomeScreen';
 import { AuthProvider } from './contexts/AuthContext';
@@ -44,6 +47,10 @@ function App() {
                     <Route path="/profile" element={<UserProfilePage />} />
                     <Route path="/lists" element={<UserListsPage />} />
                     <Route path="/lists/:id" element={<ListDetailPage />} />
+                    <Route path="/admin" element={<AdminLayout />}>
+                      <Route index element={<AdminOverviewPage />} />
+                      <Route path="users" element={<AdminUsersPage />} />
+                    </Route>
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </main>

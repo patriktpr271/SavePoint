@@ -35,6 +35,13 @@ namespace SavePoint.Host.Configuration
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders();
 
+            // Re-check the sign-in cookie against the database every minute, so a suspended
+            // account or removed admin role takes effect quickly instead of after 30 minutes.
+            services.Configure<SecurityStampValidatorOptions>(options =>
+            {
+                options.ValidationInterval = TimeSpan.FromMinutes(1);
+            });
+
             // Configure cookie authentication
             services.ConfigureApplicationCookie(options =>
             {

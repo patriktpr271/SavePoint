@@ -17,6 +17,7 @@ namespace SavePoint.Host.Configuration
             services.AddScoped<IUserListService, UserListService>();
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<IBackgroundJobService, BackgroundJobService>();
+            services.AddScoped<IAdminService, AdminService>();
 
             return services;
         }

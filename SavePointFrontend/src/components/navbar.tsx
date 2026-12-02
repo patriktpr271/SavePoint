@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Search, LogOut, User as UserIcon, ListChecks, ChevronDown } from 'lucide-react';
+import { Menu, X, Search, LogOut, User as UserIcon, ListChecks, ChevronDown, ShieldCheck } from 'lucide-react';
 import RegisterModal from './RegisterModal';
 import LoginModal from './LoginModal';
 import BrandMark from './ui/BrandMark';
@@ -73,7 +73,7 @@ export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const { user, logout, loading } = useAuth();
+  const { user, logout, loading, isAdmin } = useAuth();
   const userMenuRef = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
 
@@ -182,6 +182,11 @@ export default function Navbar() {
                 <li>
                   <Link to="/lists"><ListChecks size={16} /> My lists</Link>
                 </li>
+                {isAdmin && (
+                  <li>
+                    <Link to="/admin"><ShieldCheck size={16} /> Admin</Link>
+                  </li>
+                )}
                 <li className="mt-1 border-t border-base-300 pt-1">
                   <button type="button" onClick={handleLogout}><LogOut size={16} /> Sign out</button>
                 </li>
@@ -226,6 +231,11 @@ export default function Navbar() {
             {user && (
               <NavLink to="/profile" className={mobileLinkClass}>
                 Profile
+              </NavLink>
+            )}
+            {isAdmin && (
+              <NavLink to="/admin" className={mobileLinkClass}>
+                Admin
               </NavLink>
             )}
           </nav>

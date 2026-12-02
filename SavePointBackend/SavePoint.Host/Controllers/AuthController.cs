@@ -106,7 +106,7 @@ namespace SavePoint.Host.Controllers
 
             if (result.IsLockedOut)
             {
-                return BadRequest(new { message = "Account is locked out" });
+                return BadRequest(new { message = "This account is suspended. Contact the SavePoint admins if you think this is a mistake." });
             }
 
             if (result.IsNotAllowed)
