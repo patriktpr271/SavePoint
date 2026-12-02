@@ -19,11 +19,11 @@ const GlobalErrorDisplay: React.FC = () => {
   };
 
   return (
-    <div className="fixed top-4 right-4 z-50 w-96">
-      <div className={`alert ${getAlertClass(error.type)} shadow-lg`}>
-        <div>
+    <div role="alert" className="fixed bottom-4 left-4 z-[70] w-[calc(100%-2rem)] max-w-sm sm:bottom-6 sm:left-6">
+      <div className={`flex items-start justify-between gap-3 rounded-[var(--radius-field)] border border-base-300 border-l-4 bg-base-100 p-3.5 text-sm shadow-lg ${getAlertClass(error.type)}`}>
+        <div className="flex gap-2.5">
           <svg
-            className="stroke-current shrink-0 h-6 w-6"
+            className="mt-0.5 h-5 w-5 shrink-0 stroke-current text-muted"
             fill="none"
             viewBox="0 0 24 24"
           >
@@ -44,8 +44,8 @@ const GlobalErrorDisplay: React.FC = () => {
             )}
           </svg>
           <div>
-            <h3 className="font-bold">{getErrorTitle(error.type)}</h3>
-            <div className="text-xs">{userFriendlyMessage}</div>
+            <p className="font-semibold">{getErrorTitle(error.type)}</p>
+            <p className="mt-0.5 text-base-content/75">{userFriendlyMessage}</p>
             
             {/* Display validation errors if present */}
             {validationErrors && (
@@ -116,21 +116,21 @@ const GlobalErrorDisplay: React.FC = () => {
 function getAlertClass(errorType: ErrorType): string {
   switch (errorType) {
     case ErrorType.VALIDATION:
-      return 'alert-warning';
+      return 'border-l-warning';
     case ErrorType.NOT_FOUND:
-      return 'alert-info';
+      return 'border-l-info';
     case ErrorType.UNAUTHORIZED:
     case ErrorType.FORBIDDEN:
-      return 'alert-warning';
+      return 'border-l-warning';
     case ErrorType.CONFLICT:
-      return 'alert-warning';
+      return 'border-l-warning';
     case ErrorType.BUSINESS_RULE:
-      return 'alert-info';
+      return 'border-l-info';
     case ErrorType.NETWORK:
     case ErrorType.TIMEOUT:
-      return 'alert-warning';
+      return 'border-l-warning';
     default:
-      return 'alert-error';
+      return 'border-l-error';
   }
 }
 

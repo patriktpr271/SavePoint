@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import GameCard from '../GameCard';
-import Pagination from '../Pagination';
 import { GameCardDto } from '../../interfaces/types';
 import { GameFilters, GameSearchResponse } from '../../interfaces/videogames/types';
 
 interface GameGridProps {
+  onClearFilters?: () => void;
   filters: GameFilters;
 }
 
-const GameGrid: React.FC<GameGridProps> = ({ filters }) => {
+const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
   const [games, setGames] = useState<GameCardDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [paginationLoading, setPaginationLoading] = useState(false);
@@ -90,152 +91,134 @@ const GameGrid: React.FC<GameGridProps> = ({ filters }) => {
     }
   };
 
-  // Fetch games when filters change
+  // Refetch when filters change. Keep the current results on screen (dimmed) after the first load.
   useEffect(() => {
-    fetchGames(1, true);
+    fetchGames(1, games.length === 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters]);
 
   const handlePageChange = (page: number) => {
     if (page !== pagination.pageNumber && page >= 1 && page <= pagination.totalPages && !paginationLoading) {
       fetchGames(page, false);
-      // Scroll to top of grid
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex-1 p-8">
-        <div className="flex justify-center items-center h-96">
-          <span className="loading loading-spinner loading-lg"></span>
-        </div>
-      </div>
-    );
-  }
+  const pageWindow = (): (number | 'gap')[] => {
+    const { pageNumber: current, totalPages: total } = pagination;
+    const pages: (number | 'gap')[] = [];
+    const start = Math.max(1, current - 1);
+    const end = Math.min(total, current + 1);
+    if (start > 1) pages.push(1);
+    if (start > 2) pages.push('gap');
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (end < total - 1) pages.push('gap');
+    if (end < total) pages.push(total);
+    return pages;
+  };
 
-  if (error) {
-    return (
-      <div className="flex-1 p-8">
-        <div className="flex justify-center items-center h-96">
-          <div className="text-center">
-            <div className="text-error text-xl mb-4">Failed to load games</div>
-            <div className="text-base-content/60 mb-4">{error}</div>
-            <button 
-              type="button"
-              className="btn btn-primary"
-              onClick={() => fetchGames(pagination.pageNumber, true)}
-            >
-              Try Again
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const heading = filters.search ? `Results for “${filters.search}”` : 'All games';
 
   return (
-    <div className="flex-1 p-8">
-      {/* Results Header */}
-      <div className="mb-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-base-content">
-            {filters.search ? `Search Results for "${filters.search}"` : 'All Games'}
-          </h2>
-          <div className="text-base-content/60">
-            {pagination.totalCount.toLocaleString()} games found
-          </div>
-        </div>
+    <section aria-labelledby="games-heading">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <h1 id="games-heading" className="text-2xl font-bold sm:text-3xl">{heading}</h1>
+        {!loading && !error && (
+          <p className="text-sm text-muted" aria-live="polite">
+            {pagination.totalCount.toLocaleString()} {pagination.totalCount === 1 ? 'game' : 'games'}
+          </p>
+        )}
       </div>
 
-      {/* Games Grid */}
-      {games.length > 0 ? (
-        <>
-          <div className="relative mb-8">
-            {/* Pagination Loading Overlay */}
-            {paginationLoading && (
-              <div className="absolute inset-0 bg-base-200/50 backdrop-blur-sm z-10 flex items-center justify-center rounded-lg">
-                <span className="loading loading-spinner loading-lg"></span>
-              </div>
-            )}
-            
-            <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4 transition-opacity duration-200 ${paginationLoading ? 'opacity-50' : 'opacity-100'}`}>
-              {games.map((game) => (
-                <GameCard key={game.id} game={game} />
-              ))}
+      {loading ? (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6" aria-busy="true" aria-label="Loading games">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <div key={i}>
+              <div className="aspect-[3/4] animate-pulse rounded-box bg-base-100" />
+              <div className="mt-3 h-3 w-3/4 animate-pulse rounded bg-base-100" />
             </div>
-          </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-start gap-3 border-l-2 border-base-300 py-2 pl-5">
+          <p className="font-medium">Games couldn't be loaded.</p>
+          <p className="text-sm text-muted">{error}</p>
+          <button type="button" className="btn btn-sm" onClick={() => fetchGames(pagination.pageNumber, true)}>
+            Try again
+          </button>
+        </div>
+      ) : games.length === 0 ? (
+        <div className="flex flex-col items-start gap-3 border-l-2 border-base-300 py-2 pl-5">
+          <p className="text-xl font-bold [font-stretch:75%]">No games match these filters</p>
+          <p className="text-sm text-muted">Try a shorter search, or loosen the rating and year ranges.</p>
+          {onClearFilters && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={onClearFilters}>
+              Clear all filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <ul
+            className={`grid grid-cols-2 gap-x-4 gap-y-8 transition-opacity sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 ${
+              paginationLoading ? 'pointer-events-none opacity-50' : ''
+            }`}
+            aria-busy={paginationLoading}
+          >
+            {games.map((game) => (
+              <li key={game.id}>
+                <GameCard game={game} />
+              </li>
+            ))}
+          </ul>
 
-          {/* Pagination */}
           {pagination.totalPages > 1 && (
-            <div className="flex justify-center mt-8">
+            <nav aria-label="Pagination" className="mt-12 flex justify-center">
               <div className="join">
-                {/* Previous Button */}
                 <button
                   type="button"
-                  className={`join-item btn ${!pagination.hasPreviousPage ? 'btn-disabled' : ''}`}
+                  className="join-item btn btn-sm border-base-300 bg-base-100"
                   onClick={() => handlePageChange(pagination.pageNumber - 1)}
                   disabled={!pagination.hasPreviousPage || paginationLoading}
+                  aria-label="Previous page"
                 >
-                  «
+                  <ChevronLeft size={16} />
                 </button>
-
-                {/* Page Numbers */}
-                {(() => {
-                  const currentPage = pagination.pageNumber;
-                  const totalPages = pagination.totalPages;
-                  const pageNumbers = [];
-                  
-                  // Show first page
-                  if (currentPage > 3) {
-                    pageNumbers.push(1);
-                    if (currentPage > 4) pageNumbers.push('...');
-                  }
-                  
-                  // Show pages around current page
-                  for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) {
-                    pageNumbers.push(i);
-                  }
-                  
-                  // Show last page
-                  if (currentPage < totalPages - 2) {
-                    if (currentPage < totalPages - 3) pageNumbers.push('...');
-                    pageNumbers.push(totalPages);
-                  }
-
-                  return pageNumbers.map((pageNum, index) => (
+                {pageWindow().map((p, i) =>
+                  p === 'gap' ? (
+                    <span key={`gap-${i}`} className="join-item btn btn-sm btn-disabled border-base-300 bg-base-100" aria-hidden="true">
+                      …
+                    </span>
+                  ) : (
                     <button
-                      key={index}
+                      key={p}
                       type="button"
-                      className={`join-item btn ${pageNum === currentPage ? 'btn-active' : ''} ${typeof pageNum === 'string' ? 'btn-disabled' : ''}`}
-                      onClick={() => typeof pageNum === 'number' ? handlePageChange(pageNum) : undefined}
-                      disabled={typeof pageNum === 'string' || paginationLoading}
+                      className={`join-item btn btn-sm border-base-300 tabular-nums ${
+                        p === pagination.pageNumber ? 'btn-primary' : 'bg-base-100'
+                      }`}
+                      onClick={() => handlePageChange(p)}
+                      aria-current={p === pagination.pageNumber ? 'page' : undefined}
+                      aria-label={`Page ${p}`}
                     >
-                      {pageNum}
+                      {p}
                     </button>
-                  ));
-                })()}
-
-                {/* Next Button */}
+                  )
+                )}
                 <button
                   type="button"
-                  className={`join-item btn ${!pagination.hasNextPage ? 'btn-disabled' : ''}`}
+                  className="join-item btn btn-sm border-base-300 bg-base-100"
                   onClick={() => handlePageChange(pagination.pageNumber + 1)}
                   disabled={!pagination.hasNextPage || paginationLoading}
+                  aria-label="Next page"
                 >
-                  »
+                  <ChevronRight size={16} />
                 </button>
               </div>
-            </div>
+            </nav>
           )}
         </>
-      ) : (
-        <div className="text-center py-20">
-          <div className="text-6xl mb-4">🎮</div>
-          <div className="text-xl text-base-content/60 mb-2">No games found</div>
-          <div className="text-base-content/40">Try adjusting your filters or search terms</div>
-        </div>
       )}
-    </div>
+    </section>
   );
 };
 

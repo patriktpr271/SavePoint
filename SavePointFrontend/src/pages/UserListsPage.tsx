@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../contexts/ConfirmContext';
+import ListFormModal from '../components/ListFormModal';
 import { UserListDto, PagedResult, GameCardDto, CreateUserListDto, UpdateUserListDto, VoteOnListDto } from '../interfaces/types';
 import { 
   Search, 
@@ -12,9 +14,6 @@ import {
   Unlock, 
   ThumbsUp, 
   ThumbsDown, 
-  Eye,
-  Users,
-  Calendar,
   Star,
   CheckCircle,
   List as ListIcon
@@ -22,6 +21,7 @@ import {
 
 const UserListsPage: React.FC = () => {
   const { user } = useAuth();
+  const confirmDialog = useConfirm();
   const navigate = useNavigate();
   const [lists, setLists] = useState<UserListDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,7 +153,7 @@ const UserListsPage: React.FC = () => {
   };
 
   const deleteList = async (listId: string) => {
-    if (!confirm('Are you sure you want to delete this list? This action cannot be undone.')) {
+    if (!(await confirmDialog({ title: 'Delete this list?', body: "The list and its votes are deleted for everyone. This can't be undone.", confirmLabel: 'Delete list', danger: true }))) {
       return;
     }
 
@@ -305,11 +305,11 @@ const UserListsPage: React.FC = () => {
 
   const getListTypeIcon = (list: UserListDto) => {
     if (list.defaultListType === 'WantToPlay') {
-      return <Star className="text-yellow-500" size={20} />;
+      return <Star className="text-secondary" size={20} />;
     } else if (list.defaultListType === 'Finished') {
-      return <CheckCircle className="text-green-500" size={20} />;
+      return <CheckCircle className="text-accent" size={20} />;
     }
-    return <ListIcon className="text-blue-500" size={20} />;
+    return <ListIcon className="text-accent" size={20} />;
   };
 
   const formatDate = (dateString: string) => {
@@ -327,7 +327,7 @@ const UserListsPage: React.FC = () => {
 
   if (!user && !showOnlyPublic) {
     return (
-      <div className="w-full min-h-screen pt-20 bg-base-200 flex items-center justify-center">
+      <div className="w-full min-h-[60vh] flex items-center justify-center px-4">
         <div className="text-center">
           <h1 className="text-2xl font-bold mb-4">Please log in to view your lists</h1>
           <p className="text-base-content/70 mb-4">You need to be logged in to manage your lists.</p>
@@ -345,80 +345,78 @@ const UserListsPage: React.FC = () => {
   }
 
   return (
-    <div className="w-full min-h-screen pt-20 bg-base-200">
-      <div className="container mx-auto px-4 py-8">
+    <div className="w-full">
+      <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+        <div className="mb-8 flex flex-col items-start justify-between gap-5 md:flex-row md:items-end">
           <div>
-            <h1 className="text-3xl font-bold mb-2">
-              {showOnlyPublic ? 'Public Lists' : 'My Lists'}
+            <h1 className="text-3xl font-bold sm:text-4xl">
+              {showOnlyPublic ? 'Community lists' : 'Your lists'}
             </h1>
-            <p className="text-base-content/70">
-              {showOnlyPublic 
-                ? 'Discover and vote on community game lists'
-                : 'Organize your games into personalized lists'
-              }
+            <p className="mt-2 text-base-content/65">
+              {showOnlyPublic
+                ? 'Lists other players have shared. Vote for the ones you agree with.'
+                : 'Your backlog, your finished games, and anything else worth keeping track of.'}
             </p>
           </div>
 
-          <div className="flex gap-2 mt-4 md:mt-0">
-            <div className="tabs tabs-boxed">
-              <a 
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="tablist" aria-label="Which lists" className="tabs tabs-box bg-base-100">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!showOnlyPublic}
                 className={`tab ${!showOnlyPublic ? 'tab-active' : ''}`}
                 onClick={() => setShowOnlyPublic(false)}
               >
-                My Lists
-              </a>
-              <a 
+                Yours
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showOnlyPublic}
                 className={`tab ${showOnlyPublic ? 'tab-active' : ''}`}
                 onClick={() => setShowOnlyPublic(true)}
               >
-                Public Lists
-              </a>
+                Community
+              </button>
             </div>
-            
+
             {!showOnlyPublic && user && (
-              <button 
-                className="btn btn-primary"
-                onClick={() => setShowCreateModal(true)}
-              >
-                <Plus size={16} className="mr-2" />
-                Create List
+              <button type="button" className="btn btn-primary" onClick={() => setShowCreateModal(true)}>
+                <Plus size={16} aria-hidden="true" />
+                New list
               </button>
             )}
           </div>
         </div>
 
         {/* Filters */}
-        <div className="bg-base-100 rounded-lg shadow-lg p-4 mb-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1">
-              <div className="input-group">
-                <span>
-                  <Search size={20} />
-                </span>
-                <input 
-                  type="text" 
-                  placeholder="Search lists..." 
-                  className="input input-bordered w-full"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-            </div>
-            
-            <select 
-              className="select select-bordered"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-            >
-              <option value="name">Sort by Name</option>
-              <option value="createdAt">Sort by Date Created</option>
-              <option value="updatedAt">Sort by Last Updated</option>
-              <option value="gameCount">Sort by Game Count</option>
-              {showOnlyPublic && <option value="upvotes">Sort by Popularity</option>}
-            </select>
-          </div>
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row">
+          <label className="input w-full sm:max-w-sm">
+            <Search size={16} className="text-subtle" aria-hidden="true" />
+            <span className="sr-only">Search lists</span>
+            <input
+              type="search"
+              placeholder="Search lists"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </label>
+
+          <label className="sr-only" htmlFor="list-sort">Sort lists</label>
+          <select
+            id="list-sort"
+            className="select w-full sm:w-56"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+          >
+            <option value="name">Name</option>
+            <option value="createdAt">Newest first</option>
+            <option value="updatedAt">Recently updated</option>
+            <option value="gameCount">Most games</option>
+            {showOnlyPublic && <option value="upvotes">Most upvoted</option>}
+          </select>
         </div>
 
         {/* Loading State */}
@@ -442,131 +440,129 @@ const UserListsPage: React.FC = () => {
         )}
 
         {/* Lists Grid */}
-        {!loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredLists.map((list) => (
-              <div key={list.id} className="card bg-base-100 shadow-lg hover:shadow-xl transition-shadow">
-                <div className="card-body">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-2">
+        {!loading && filteredLists.length > 0 && (
+          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filteredLists.map((list) => {
+              const ownsList = !showOnlyPublic && user && list.userId === user.id && !list.isDefault;
+              return (
+                <li
+                  key={list.id}
+                  className="flex flex-col rounded-box border border-base-300 bg-base-100 p-5 transition-colors focus-within:border-primary/60 hover:border-primary/60"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       {getListTypeIcon(list)}
-                      <h3 className="card-title text-lg truncate">{list.name}</h3>
+                      <h2 className="min-w-0 truncate font-sans text-base font-semibold">
+                        <Link to={`/lists/${list.id}`} className="underline-offset-2 hover:underline">
+                          {list.name}
+                        </Link>
+                      </h2>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {list.isPublic ? (
-                        <Unlock size={16} className="text-success" />
-                      ) : (
-                        <Lock size={16} className="text-base-content/60" />
-                      )}
-                      {list.isDefault && (
-                        <span className="badge badge-primary badge-xs">Default</span>
-                      )}
-                    </div>
+                    <span
+                      className="flex shrink-0 items-center gap-1 text-xs text-muted"
+                      title={list.isPublic ? 'Anyone can see this list' : 'Only you can see this list'}
+                    >
+                      {list.isPublic ? <Unlock size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+                      {list.isDefault ? 'Built-in' : list.isPublic ? 'Public' : 'Private'}
+                    </span>
                   </div>
-                  
+
                   {list.description && (
-                    <p className="text-sm text-base-content/70 mb-3 line-clamp-2">{list.description}</p>
+                    <p className="mt-2 line-clamp-2 text-sm text-base-content/65">{list.description}</p>
                   )}
 
-                  <div className="flex items-center justify-between text-sm text-base-content/60 mb-3">
-                    <span className="flex items-center gap-1">
-                      <Eye size={14} />
-                      {list.gameCount} games
-                    </span>
-                    {list.userName && showOnlyPublic && (
-                      <span className="flex items-center gap-1">
-                        <Users size={14} />
-                        {list.userName}
-                      </span>
-                    )}
-                  </div>
+                  <p className="mt-3 text-xs text-muted">
+                    {list.itemCount} {list.itemCount === 1 ? 'game' : 'games'}
+                    {list.userName && showOnlyPublic && <> by {list.userName}</>}
+                    <span aria-hidden="true">, </span>
+                    <span className="sr-only">, created </span>
+                    {formatDate(list.createdAt)}
+                  </p>
 
-                  <div className="flex items-center justify-between text-sm text-base-content/60 mb-4">
-                    <span className="flex items-center gap-1">
-                      <Calendar size={14} />
-                      {formatDate(list.createdAt)}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        <ThumbsUp size={14} />
-                        <span>{list.upvotes}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <ThumbsDown size={14} />
-                        <span>{list.downvotes}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="card-actions justify-between">
-                    <div className="flex gap-1">
-                      {showOnlyPublic && user && (
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-5">
+                    <div className="flex items-center gap-1" aria-label="Votes">
+                      {showOnlyPublic && user ? (
                         <>
                           <button
-                            className={`btn btn-xs ${list.userVote === true ? 'btn-success' : 'btn-outline'}`}
-                            onClick={() => list.userVote === true ? removeVote(list.id) : voteOnList(list.id, true)}
+                            type="button"
+                            aria-pressed={list.currentUserVote === true}
+                            aria-label={`Upvote ${list.name}`}
+                            className={`btn btn-xs gap-1 ${list.currentUserVote === true ? 'btn-primary' : 'btn-ghost'}`}
+                            onClick={() => (list.currentUserVote === true ? removeVote(list.id) : voteOnList(list.id, true))}
                           >
-                            <ThumbsUp size={12} />
+                            <ThumbsUp size={12} aria-hidden="true" /> {list.upvoteCount}
                           </button>
                           <button
-                            className={`btn btn-xs ${list.userVote === false ? 'btn-error' : 'btn-outline'}`}
-                            onClick={() => list.userVote === false ? removeVote(list.id) : voteOnList(list.id, false)}
+                            type="button"
+                            aria-pressed={list.currentUserVote === false}
+                            aria-label={`Downvote ${list.name}`}
+                            className={`btn btn-xs gap-1 ${list.currentUserVote === false ? 'btn-error' : 'btn-ghost'}`}
+                            onClick={() => (list.currentUserVote === false ? removeVote(list.id) : voteOnList(list.id, false))}
                           >
-                            <ThumbsDown size={12} />
+                            <ThumbsDown size={12} aria-hidden="true" /> {list.downvoteCount}
                           </button>
                         </>
+                      ) : (
+                        <span className="flex items-center gap-3 text-xs text-muted">
+                          <span className="flex items-center gap-1"><ThumbsUp size={12} aria-hidden="true" /> {list.upvoteCount}<span className="sr-only">upvotes</span></span>
+                          <span className="flex items-center gap-1"><ThumbsDown size={12} aria-hidden="true" /> {list.downvoteCount}<span className="sr-only">downvotes</span></span>
+                        </span>
                       )}
                     </div>
 
-                    <div className="flex gap-1">
-                      <Link to={`/lists/${list.id}`} className="btn btn-xs btn-outline">
-                        <Eye size={12} />
-                        View
-                      </Link>
-                      {!showOnlyPublic && user && list.userId === user.id && !list.isDefault && (
+                    <div className="flex items-center gap-1">
+                      {ownsList && (
                         <>
                           <button
-                            className="btn btn-xs btn-primary"
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square"
+                            aria-label={`Edit ${list.name}`}
                             onClick={() => setEditingList(list)}
                           >
-                            <Edit size={12} />
+                            <Edit size={14} />
                           </button>
                           <button
-                            className="btn btn-xs btn-error"
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square text-error"
+                            aria-label={`Delete ${list.name}`}
                             onClick={() => deleteList(list.id)}
                           >
-                            <Trash2 size={12} />
+                            <Trash2 size={14} />
                           </button>
                         </>
                       )}
+                      <Link to={`/lists/${list.id}`} className="btn btn-sm border-base-300 bg-base-200">
+                        Open
+                      </Link>
                     </div>
                   </div>
-                </div>
-              </div>
-            ))}
-          </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
 
         {/* Empty State */}
         {!loading && filteredLists.length === 0 && (
-          <div className="text-center py-12">
-            <ListIcon size={64} className="mx-auto text-base-content/30 mb-4" />
-            <h3 className="text-xl font-semibold mb-2">
-              {showOnlyPublic ? 'No public lists found' : 'No lists yet'}
-            </h3>
-            <p className="text-base-content/70 mb-4">
-              {showOnlyPublic 
-                ? 'Try adjusting your search or check back later for new public lists.'
-                : 'Create your first list to start organizing your games!'
-              }
+          <div className="flex flex-col items-start gap-3 border-l-2 border-base-300 py-2 pl-5">
+            <p className="text-xl font-bold [font-stretch:75%]">
+              {searchTerm
+                ? `No lists match “${searchTerm}”`
+                : showOnlyPublic
+                ? 'No community lists yet'
+                : 'No lists yet'}
             </p>
-            {!showOnlyPublic && user && (
-              <button 
-                className="btn btn-primary"
-                onClick={() => setShowCreateModal(true)}
-              >
-                <Plus size={16} className="mr-2" />
-                Create Your First List
+            <p className="text-sm text-muted">
+              {searchTerm
+                ? 'Try a different word, or clear the search.'
+                : showOnlyPublic
+                ? 'When players make a list public, it shows up here.'
+                : 'Make a list for anything: a backlog, all-time favourites, or games to play with friends.'}
+            </p>
+            {!showOnlyPublic && user && !searchTerm && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+                <Plus size={16} aria-hidden="true" />
+                Create your first list
               </button>
             )}
           </div>
@@ -598,129 +594,33 @@ const UserListsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Create List Modal */}
-      {showCreateModal && (
-        <div className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg mb-4">Create New List</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="label">
-                  <span className="label-text">List Name</span>
-                </label>
-                <input
-                  type="text"
-                  className="input input-bordered w-full"
-                  value={newList.name}
-                  onChange={(e) => setNewList({ ...newList, name: e.target.value })}
-                  placeholder="Enter list name..."
-                />
-              </div>
-              <div>
-                <label className="label">
-                  <span className="label-text">Description (optional)</span>
-                </label>
-                <textarea
-                  className="textarea textarea-bordered w-full"
-                  value={newList.description}
-                  onChange={(e) => setNewList({ ...newList, description: e.target.value })}
-                  placeholder="Describe your list..."
-                />
-              </div>
-              <div className="form-control">
-                <label className="label cursor-pointer">
-                  <span className="label-text">Make list public</span>
-                  <input
-                    type="checkbox"
-                    className="checkbox"
-                    checked={newList.isPublic}
-                    onChange={(e) => setNewList({ ...newList, isPublic: e.target.checked })}
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="modal-action">
-              <button 
-                className="btn btn-ghost" 
-                onClick={() => {
-                  setShowCreateModal(false);
-                  setNewList({ name: '', description: '', isPublic: false });
-                }}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn btn-primary"
-                onClick={createList}
-                disabled={!newList.name.trim()}
-              >
-                Create List
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ListFormModal
+        open={showCreateModal}
+        mode="create"
+        values={newList}
+        onChange={(v) => setNewList({ name: v.name, description: v.description || '', isPublic: v.isPublic })}
+        onSubmit={createList}
+        onClose={() => {
+          setShowCreateModal(false);
+          setNewList({ name: '', description: '', isPublic: false });
+        }}
+      />
 
-      {/* Edit List Modal */}
       {editingList && (
-        <div className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg mb-4">Edit List</h3>
-            <div className="space-y-4">
-              <div>
-                <label className="label">
-                  <span className="label-text">List Name</span>
-                </label>
-                <input
-                  type="text"
-                  className="input input-bordered w-full"
-                  value={editingList.name}
-                  onChange={(e) => setEditingList({ ...editingList, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="label">
-                  <span className="label-text">Description (optional)</span>
-                </label>
-                <textarea
-                  className="textarea textarea-bordered w-full"
-                  value={editingList.description || ''}
-                  onChange={(e) => setEditingList({ ...editingList, description: e.target.value })}
-                />
-              </div>
-              <div className="form-control">
-                <label className="label cursor-pointer">
-                  <span className="label-text">Make list public</span>
-                  <input
-                    type="checkbox"
-                    className="checkbox"
-                    checked={editingList.isPublic}
-                    onChange={(e) => setEditingList({ ...editingList, isPublic: e.target.checked })}
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="modal-action">
-              <button 
-                className="btn btn-ghost" 
-                onClick={() => setEditingList(null)}
-              >
-                Cancel
-              </button>
-              <button 
-                className="btn btn-primary"
-                onClick={() => updateList(editingList.id, {
-                  name: editingList.name,
-                  description: editingList.description || '',
-                  isPublic: editingList.isPublic
-                })}
-                disabled={!editingList.name.trim()}
-              >
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
+        <ListFormModal
+          open
+          mode="edit"
+          values={editingList}
+          onChange={(v) => setEditingList({ ...editingList, ...v })}
+          onSubmit={() =>
+            updateList(editingList.id, {
+              name: editingList.name,
+              description: editingList.description || '',
+              isPublic: editingList.isPublic,
+            })
+          }
+          onClose={() => setEditingList(null)}
+        />
       )}
     </div>
   );

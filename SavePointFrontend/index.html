@@ -1,13 +1,27 @@
 <!doctype html>
-<html lang="en" data-theme="savepoint">
+<html lang="en" data-theme="savepoint-dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/savepoint.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SavePoint - Your Gaming Hub</title>
+    <meta name="theme-color" content="#1e2024" />
+    <meta name="description" content="Keep track of the games you want to play and the ones you've finished, rate them, and share lists." />
+    <title>SavePoint</title>
+    <script>
+      // Pick the theme before first paint: saved choice first, otherwise the system setting.
+      (function () {
+        try {
+          var saved = localStorage.getItem('sp-theme');
+          var theme = saved === 'light' || saved === 'dark'
+            ? saved
+            : window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', 'savepoint-' + theme);
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body style="background-color: #111827 !important; margin: 0; padding: 0;">
-    <div id="root" style="background-color: #111827 !important; min-height: 100vh;"></div>
+  <body>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

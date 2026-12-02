@@ -3,6 +3,7 @@ import { ReviewDto } from '../interfaces/types';
 import { useAuth } from '../contexts/AuthContext';
 import { reviewService } from '../services/reviewService';
 import SentimentBadge from './SentimentBadge';
+import { useConfirm } from '../contexts/ConfirmContext';
 
 interface ReviewItemProps {
   review: ReviewDto;
@@ -19,7 +20,7 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
 }) => {
   const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const confirmDialog = useConfirm();
 
   const isOwner = user?.id === review.userId;
 
@@ -34,7 +35,7 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
       console.error('Failed to delete review:', error);
     } finally {
       setIsDeleting(false);
-      setShowDeleteConfirm(false);
+
     }
   };
 
@@ -45,7 +46,7 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
           <span
             key={star}
             className={`text-lg ${
-              star <= rating ? 'text-yellow-400' : 'text-gray-300'
+              star <= rating ? 'text-warning' : 'text-base-content/25'
             }`}
           >
             ★
@@ -70,14 +71,14 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
   };
 
   return (
-    <div className="card bg-base-100 border border-base-300 shadow-sm">
-      <div className="card-body p-4">
+    <article>
+      <div>
         {/* Header with user info and rating */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-3">
             {/* User Avatar */}
-            <div className="avatar placeholder">
-              <div className="bg-primary text-primary-content rounded-full w-10">
+            <div className="shrink-0" aria-hidden="true">
+              <div className="grid size-9 place-items-center rounded-full bg-base-300">
                 <span className="text-sm font-bold">
                   {(review.userDisplayName || review.userName || 'U').charAt(0).toUpperCase()}
                 </span>
@@ -86,13 +87,13 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
             
             {/* User Name and Date */}
             <div>
-              <div className="font-medium text-sm">
+              <div className="text-sm font-semibold">
                 {review.userDisplayName || review.userName || 'Anonymous User'}
                 {isOwner && (
-                  <span className="badge badge-primary badge-xs ml-2">You</span>
+                  <span className="ml-1.5 font-normal text-muted">(you)</span>
                 )}
               </div>
-              <div className="text-xs text-base-content/60">
+              <div className="text-xs text-muted">
                 {formatDate(review.createdAt)}
                 {review.updatedAt !== review.createdAt && (
                   <span className="ml-1">(edited)</span>
@@ -117,17 +118,17 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
 
         {/* Review Content */}
         {review.content && (
-          <div className="text-sm text-base-content/90 leading-relaxed mb-3">
+          <p className="mb-2 max-w-[65ch] text-[15px] leading-relaxed text-base-content/90">
             {review.content}
-          </div>
+          </p>
         )}
 
         {/* Actions (only for owner) */}
         {isOwner && (onReviewUpdated || onReviewDeleted) && (
-          <div className="card-actions justify-end gap-2">
+          <div className="flex justify-end gap-1">
             {onReviewUpdated && (
               <button
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost btn-xs"
                 onClick={onReviewUpdated}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -140,8 +141,18 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
             {onReviewDeleted && (
               <>
                 <button
-                  className="btn btn-ghost btn-sm text-error hover:bg-error hover:text-error-content"
-                  onClick={() => setShowDeleteConfirm(true)}
+                  className="btn btn-ghost btn-xs text-error"
+                  onClick={async () => {
+                    if (
+                      await confirmDialog({
+                        title: 'Delete your review?',
+                        body: "Your rating and text will be removed. This can't be undone.",
+                        confirmLabel: 'Delete review',
+                        danger: true,
+                      })
+                    )
+                      handleDelete();
+                  }}
                   disabled={isDeleting}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -150,42 +161,12 @@ const ReviewItem: React.FC<ReviewItemProps> = ({
                   Delete
                 </button>
 
-                {/* Delete Confirmation Modal */}
-                {showDeleteConfirm && (
-                  <dialog className="modal modal-open">
-                    <div className="modal-box">
-                      <h3 className="font-bold text-lg">Confirm Delete</h3>
-                      <p className="py-4">
-                        Are you sure you want to delete this review? This action cannot be undone.
-                      </p>
-                      <div className="modal-action">
-                        <button
-                          className="btn btn-ghost"
-                          onClick={() => setShowDeleteConfirm(false)}
-                          disabled={isDeleting}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          className={`btn btn-error ${isDeleting ? 'loading' : ''}`}
-                          onClick={handleDelete}
-                          disabled={isDeleting}
-                        >
-                          {isDeleting ? 'Deleting...' : 'Delete Review'}
-                        </button>
-                      </div>
-                    </div>
-                    <form method="dialog" className="modal-backdrop">
-                      <button onClick={() => setShowDeleteConfirm(false)}>close</button>
-                    </form>
-                  </dialog>
-                )}
               </>
             )}
           </div>
         )}
       </div>
-    </div>
+    </article>
   );
 };
 

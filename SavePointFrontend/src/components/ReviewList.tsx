@@ -4,6 +4,8 @@ import { reviewService } from '../services/reviewService';
 import { useAuth } from '../contexts/AuthContext';
 import ReviewItem from './ReviewItem';
 import ReviewForm from './ReviewForm';
+import Modal from './ui/Modal';
+import { requestSignIn } from '../lib/signInPrompt';
 
 interface ReviewListProps {
   gameId: string;
@@ -113,188 +115,115 @@ const ReviewList: React.FC<ReviewListProps> = ({ gameId, gameName }) => {
     loadReviews(1, false);
   }, [gameId, user, sortBy]);
 
-  const renderStars = (rating: number) => {
-    return (
-      <div className="flex items-center gap-1">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <span
-            key={star}
-            className={`text-xl ${
-              star <= Math.round(rating) ? 'text-yellow-400' : 'text-gray-300'
-            }`}
-          >
-            ★
-          </span>
-        ))}
-        <span className="ml-2 text-sm font-medium">
-          {rating > 0 ? rating.toFixed(1) : '0.0'} / 5.0
-        </span>
-      </div>
-    );
+  const closeForm = () => {
+    setShowReviewForm(false);
+    setEditingReview(null);
   };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center py-8">
-        <span className="loading loading-spinner loading-lg"></span>
+      <div className="flex items-center gap-3 py-4 text-sm text-muted">
+        <span className="loading loading-spinner loading-sm" aria-hidden="true" /> Loading reviews…
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Reviews Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <section aria-labelledby={`reviews-${gameId}`} className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h3 className="text-xl font-bold">Reviews</h3>
-          <div className="flex items-center gap-4 mt-2">
-            {renderStars(averageRating)}
-            <span className="text-sm text-base-content/60">
-              ({totalCount} review{totalCount !== 1 ? 's' : ''})
-            </span>
-          </div>
+          <h3 id={`reviews-${gameId}`} className="text-2xl">Reviews</h3>
+          {!error && (
+            <p className="mt-1 text-sm text-base-content/65">
+              {totalCount > 0 ? (
+                <>
+                  <span className="text-warning" aria-hidden="true">★</span> {averageRating.toFixed(1)} out of 5, from {totalCount}{' '}
+                  {totalCount === 1 ? 'review' : 'reviews'}
+                </>
+              ) : (
+                `No one has reviewed ${gameName || 'this game'} yet.`
+              )}
+            </p>
+          )}
         </div>
 
-        {/* Sort Dropdown */}
-        {reviews && reviews.length > 0 && (
-          <div className="form-control w-full sm:w-auto">
-            <select 
-              className="select select-bordered select-sm"
-              value={sortBy}
-              onChange={(e) => handleSortChange(e.target.value)}
-            >
-              <option value="newest">Newest First</option>
-              <option value="oldest">Oldest First</option>
-              <option value="highest">Highest Rated</option>
-              <option value="lowest">Lowest Rated</option>
+        {reviews && reviews.length > 1 && (
+          <label className="flex items-center gap-2 text-sm text-base-content/65">
+            Sort
+            <select className="select select-sm w-auto" value={sortBy} onChange={(e) => handleSortChange(e.target.value)}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="highest">Highest rated</option>
+              <option value="lowest">Lowest rated</option>
             </select>
-          </div>
+          </label>
         )}
       </div>
 
-      {/* User Review Section */}
-      {user && (
-        <div className="bg-base-200 rounded-lg p-4">
-          {userReview ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h4 className="font-medium">Your Review</h4>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={handleEditReview}
-                >
-                  Edit Review
-                </button>
-              </div>
-              <ReviewItem
-                review={userReview}
-                onReviewDeleted={handleDeleteReview}
-              />
-            </div>
-          ) : (
-            <div className="text-center py-4">
-              <p className="text-sm text-base-content/70 mb-3">
-                You haven't reviewed this game yet.
-              </p>
-              <button
-                className="btn btn-primary btn-sm"
-                onClick={() => setShowReviewForm(true)}
-              >
-                Write a Review
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Review Form Modal */}
-      {showReviewForm && (
-        <dialog className="modal modal-open">
-          <div className="modal-box max-w-2xl">
-            <ReviewForm
-              gameId={gameId}
-              existingReview={editingReview}
-              onReviewSubmitted={handleReviewSubmitted}
-              onCancel={() => {
-                setShowReviewForm(false);
-                setEditingReview(null);
-              }}
-            />
-          </div>
-          <form method="dialog" className="modal-backdrop">
-            <button onClick={() => {
-              setShowReviewForm(false);
-              setEditingReview(null);
-            }}>close</button>
-          </form>
-        </dialog>
-      )}
-
-      {/* Reviews List */}
       {error ? (
-        <div className="alert alert-error">
-          <svg className="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <div>
-            <h3 className="font-bold">Error loading reviews</h3>
-            <div className="text-xs">{error}</div>
-          </div>
-          <button className="btn btn-ghost btn-sm" onClick={() => loadReviews(1, false)}>
-            Retry
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <p className="text-base-content/70">Reviews aren't available right now.</p>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => loadReviews(1, false)}>
+            Try again
           </button>
         </div>
-      ) : (!reviews || reviews.length === 0) ? (
-        <div className="text-center py-8">
-          <div className="text-base-content/60 mb-4">
-            <svg className="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 8h10m0 0V6a2 2 0 00-2-2H9a2 2 0 00-2 2v2m0 0v8a2 2 0 002 2h6a2 2 0 002-2V8M9 12h6" />
-            </svg>
-            <p className="text-lg font-medium">No reviews yet</p>
-            <p className="text-sm">Be the first to review this game!</p>
-          </div>
-          {user && !userReview && (
-            <button
-              className="btn btn-primary"
-              onClick={() => setShowReviewForm(true)}
-            >
-              Write the First Review
+      ) : (
+        <>
+          {/* The signed-in user's own review comes first */}
+          {user ? (
+            userReview ? (
+              <div className="border-l-2 border-secondary pl-4">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold">Your review</p>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={handleEditReview}>
+                    Edit
+                  </button>
+                </div>
+                <ReviewItem review={userReview} onReviewDeleted={handleDeleteReview} />
+              </div>
+            ) : (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowReviewForm(true)}>
+                Write a review
+              </button>
+            )
+          ) : (
+            <p className="text-sm text-base-content/70">
+              <button type="button" className="font-medium underline underline-offset-2" onClick={requestSignIn}>
+                Sign in
+              </button>{' '}
+              to write a review.
+            </p>
+          )}
+
+          {reviews && reviews.length > 0 && (
+            <ul className="divide-y divide-base-300">
+              {reviews.map((review) => (
+                <li key={`review-${review.id}`} className="py-4 first:pt-0">
+                  <ReviewItem review={review} />
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {hasMoreReviews && (
+            <button type="button" className="btn btn-sm" onClick={handleLoadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Show more reviews'}
             </button>
           )}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {reviews && reviews.map((review) => (
-            <ReviewItem key={`review-${review.id}`} review={review} />
-          ))}
-
-          {/* Load More Button */}
-          {hasMoreReviews && (
-            <div className="text-center py-4">
-              <button
-                className={`btn btn-outline ${loadingMore ? 'loading' : ''}`}
-                onClick={handleLoadMore}
-                disabled={loadingMore}
-              >
-                {loadingMore ? 'Loading...' : 'Load More Reviews'}
-              </button>
-            </div>
-          )}
-        </div>
+        </>
       )}
 
-      {/* Login Prompt for Non-Authenticated Users */}
-      {!user && (
-        <div className="bg-base-200 rounded-lg p-6 text-center">
-          <p className="text-base-content/70 mb-3">
-            Want to share your thoughts about this game?
-          </p>
-          <p className="text-sm text-base-content/60">
-            Sign in to write a review and join the conversation!
-          </p>
+      <Modal open={showReviewForm} onClose={closeForm} className="max-w-2xl">
+        <div className="p-6 sm:p-8">
+          <ReviewForm
+            gameId={gameId}
+            existingReview={editingReview}
+            onReviewSubmitted={handleReviewSubmitted}
+            onCancel={closeForm}
+          />
         </div>
-      )}
-    </div>
+      </Modal>
+    </section>
   );
 };
 

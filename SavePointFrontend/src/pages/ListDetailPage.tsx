@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../contexts/ConfirmContext';
 import { UserListDto, GameCardDto, AddGameToListDto, VoteOnListDto } from '../interfaces/types';
 import GameCard from '../components/GameCard';
+import Modal from '../components/ui/Modal';
+import ListFormModal, { type ListFormValues } from '../components/ListFormModal';
+import { coverSrc, handleCoverError, releaseYear } from '../lib/games';
 import { 
   ArrowLeft,
   Edit,
@@ -16,14 +20,12 @@ import {
   Star,
   CheckCircle,
   List as ListIcon,
-  Users,
-  Calendar,
-  Eye
 } from 'lucide-react';
 
 const ListDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const confirmDialog = useConfirm();
   const navigate = useNavigate();
   const [list, setList] = useState<UserListDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -32,6 +34,7 @@ const ListDetailPage: React.FC = () => {
   const [gameSearchQuery, setGameSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GameCardDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [editValues, setEditValues] = useState<ListFormValues | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -118,7 +121,7 @@ const ListDetailPage: React.FC = () => {
   const removeGameFromList = async (gameId: string) => {
     if (!list || !user) return;
 
-    if (!confirm('Remove this game from the list?')) return;
+    if (!(await confirmDialog({ title: 'Remove this game?', body: 'It will no longer be in this list. You can add it again any time.', confirmLabel: 'Remove' }))) return;
 
     try {
       const response = await fetch(`/api/List/${list.id}/games/${gameId}`, {
@@ -185,7 +188,7 @@ const ListDetailPage: React.FC = () => {
   const deleteList = async () => {
     if (!list || !user) return;
 
-    if (!confirm('Are you sure you want to delete this list? This action cannot be undone.')) {
+    if (!(await confirmDialog({ title: 'Delete this list?', body: "The list and its votes are deleted for everyone. This can't be undone.", confirmLabel: 'Delete list', danger: true }))) {
       return;
     }
 
@@ -208,11 +211,11 @@ const ListDetailPage: React.FC = () => {
 
   const getListTypeIcon = (list: UserListDto) => {
     if (list.defaultListType === 'WantToPlay') {
-      return <Star className="text-yellow-500" size={24} />;
+      return <Star className="text-secondary" size={24} />;
     } else if (list.defaultListType === 'Finished') {
-      return <CheckCircle className="text-green-500" size={24} />;
+      return <CheckCircle className="text-accent" size={24} />;
     }
-    return <ListIcon className="text-blue-500" size={24} />;
+    return <ListIcon className="text-accent" size={24} />;
   };
 
   const formatDate = (dateString: string) => {
@@ -223,282 +226,255 @@ const ListDetailPage: React.FC = () => {
     });
   };
 
+  const saveEdit = async () => {
+    if (!list || !editValues) return;
+    try {
+      const response = await fetch(`/api/List/${list.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: editValues.name,
+          description: editValues.description || '',
+          isPublic: editValues.isPublic,
+        }),
+      });
+      if (response.ok) {
+        setEditValues(null);
+        fetchListDetail();
+      } else {
+        setError('Failed to update list');
+      }
+    } catch (err) {
+      console.error('Error updating list:', err);
+      setError('Failed to update list');
+    }
+  };
+
+  const closeAddGame = () => {
+    setShowAddGameModal(false);
+    setGameSearchQuery('');
+    setSearchResults([]);
+  };
+
   const isOwner = user && list && list.userId === user.id;
   const canEdit = isOwner && !list?.isDefault;
 
   if (loading) {
     return (
-      <div className="w-full min-h-screen pt-20 bg-base-200 flex items-center justify-center">
-        <div className="loading loading-spinner loading-lg"></div>
+      <div className="flex min-h-[60vh] w-full items-center justify-center px-4">
+        <span className="loading loading-spinner loading-lg" aria-label="Loading list" />
       </div>
     );
   }
 
   if (error || !list) {
     return (
-      <div className="w-full min-h-screen pt-20 bg-base-200 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold mb-4 text-error">Error</h1>
-          <p className="text-base-content/70 mb-4">{error || 'List not found'}</p>
-          <Link to="/lists" className="btn btn-primary">
-            <ArrowLeft size={16} className="mr-2" />
-            Back to Lists
-          </Link>
-        </div>
+      <div className="mx-auto flex max-w-xl flex-col items-start gap-3 px-6 py-24">
+        <h1 className="text-3xl font-bold">This list couldn't be opened</h1>
+        <p className="text-base-content/70">
+          {error ? `${error}.` : "It doesn't exist, or it's private."} Go back to your lists and try again.
+        </p>
+        <Link to="/lists" className="btn btn-primary mt-2">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to lists
+        </Link>
       </div>
     );
   }
 
+  const games = list.games ?? [];
+
   return (
-    <div className="w-full min-h-screen pt-20 bg-base-200">
-      <div className="container mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-6">
-          <Link to="/lists" className="btn btn-ghost btn-circle">
-            <ArrowLeft size={20} />
-          </Link>
+    <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <Link to="/lists" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-base-content">
+        <ArrowLeft size={16} aria-hidden="true" /> Lists
+      </Link>
+
+      {/* Header */}
+      <header className="mt-5 flex flex-col gap-6 border-b border-base-300 pb-8 md:flex-row md:items-end md:justify-between">
+        <div className="min-w-0 max-w-3xl">
           <div className="flex items-center gap-3">
             {getListTypeIcon(list)}
-            <h1 className="text-3xl font-bold">{list.name}</h1>
+            <h1 className="text-3xl font-bold sm:text-4xl">{list.name}</h1>
           </div>
+          {list.description && <p className="mt-3 max-w-[65ch] text-base-content/75">{list.description}</p>}
+          <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span className="flex items-center gap-1.5">
+              {list.isPublic ? <Unlock size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
+              {list.isDefault ? 'Built-in list' : list.isPublic ? 'Public' : 'Private'}
+            </span>
+            {list.userName && <span>By {list.userName}</span>}
+            <span>{games.length} {games.length === 1 ? 'game' : 'games'}</span>
+            <span>Created {formatDate(list.createdAt)}</span>
+          </p>
         </div>
 
-        {/* List Info Card */}
-        <div className="bg-base-100 rounded-lg shadow-lg p-6 mb-8">
-          <div className="flex flex-col md:flex-row justify-between items-start gap-6">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-3">
-                {list.isPublic ? (
-                  <Unlock size={20} className="text-success" />
-                ) : (
-                  <Lock size={20} className="text-base-content/60" />
-                )}
-                <span className="text-sm text-base-content/70">
-                  {list.isPublic ? 'Public List' : 'Private List'}
-                </span>
-                {list.isDefault && (
-                  <span className="badge badge-primary">Default List</span>
-                )}
-              </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {user && !isOwner ? (
+            <>
+              <button
+                type="button"
+                aria-pressed={list.currentUserVote === true}
+                aria-label="Upvote this list"
+                className={`btn btn-sm gap-1.5 ${list.currentUserVote === true ? 'btn-primary' : 'border-base-300 bg-base-100'}`}
+                onClick={() => (list.currentUserVote === true ? removeVote() : voteOnList(true))}
+              >
+                <ThumbsUp size={15} aria-hidden="true" /> {list.upvoteCount}
+              </button>
+              <button
+                type="button"
+                aria-pressed={list.currentUserVote === false}
+                aria-label="Downvote this list"
+                className={`btn btn-sm gap-1.5 ${list.currentUserVote === false ? 'btn-error' : 'border-base-300 bg-base-100'}`}
+                onClick={() => (list.currentUserVote === false ? removeVote() : voteOnList(false))}
+              >
+                <ThumbsDown size={15} aria-hidden="true" /> {list.downvoteCount}
+              </button>
+            </>
+          ) : !isOwner ? (
+            <span className="flex items-center gap-3 text-sm text-muted">
+              <span className="flex items-center gap-1"><ThumbsUp size={14} aria-hidden="true" /> {list.upvoteCount}<span className="sr-only">upvotes</span></span>
+              <span className="flex items-center gap-1"><ThumbsDown size={14} aria-hidden="true" /> {list.downvoteCount}<span className="sr-only">downvotes</span></span>
+            </span>
+          ) : null}
 
-              {list.description && (
-                <p className="text-base-content/80 mb-4">{list.description}</p>
-              )}
-
-              <div className="flex flex-wrap gap-4 text-sm text-base-content/60">
-                {list.userName && (
-                  <div className="flex items-center gap-1">
-                    <Users size={16} />
-                    <span>By {list.userName}</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-1">
-                  <Eye size={16} />
-                  <span>{list.gameCount} games</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Calendar size={16} />
-                  <span>Created {formatDate(list.createdAt)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-end gap-4">
-              {/* Voting */}
-              {user && !isOwner && (
-                <div className="flex items-center gap-2">
+          {isOwner && (
+            <>
+              {canEdit && (
+                <>
                   <button
-                    className={`btn btn-sm ${list.userVote === true ? 'btn-success' : 'btn-outline'}`}
-                    onClick={() => list.userVote === true ? removeVote() : voteOnList(true)}
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => setEditValues({ name: list.name, description: list.description, isPublic: list.isPublic })}
                   >
-                    <ThumbsUp size={16} />
-                    {list.upvotes}
+                    <Edit size={15} aria-hidden="true" /> Edit
                   </button>
-                  <button
-                    className={`btn btn-sm ${list.userVote === false ? 'btn-error' : 'btn-outline'}`}
-                    onClick={() => list.userVote === false ? removeVote() : voteOnList(false)}
-                  >
-                    <ThumbsDown size={16} />
-                    {list.downvotes}
+                  <button type="button" className="btn btn-sm btn-ghost text-error" onClick={deleteList}>
+                    <Trash2 size={15} aria-hidden="true" /> Delete
                   </button>
-                </div>
+                </>
               )}
-
-              {/* Owner Actions */}
-              {isOwner && (
-                <div className="flex gap-2">
-                  {canEdit && (
-                    <Link to={`/lists/${list.id}/edit`} className="btn btn-sm btn-primary">
-                      <Edit size={16} />
-                    </Link>
-                  )}
-                  <button
-                    className="btn btn-sm btn-success"
-                    onClick={() => setShowAddGameModal(true)}
-                  >
-                    <Plus size={16} />
-                    Add Game
-                  </button>
-                  {canEdit && (
-                    <button
-                      className="btn btn-sm btn-error"
-                      onClick={deleteList}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Vote counts for non-owners */}
-              {!isOwner && (
-                <div className="flex items-center gap-4 text-sm text-base-content/60">
-                  <div className="flex items-center gap-1">
-                    <ThumbsUp size={16} />
-                    <span>{list.upvotes}</span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <ThumbsDown size={16} />
-                    <span>{list.downvotes}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Games Grid */}
-        <div>
-          <h2 className="text-2xl font-semibold mb-6">
-            Games ({list.games?.length || 0})
-          </h2>
-
-          {list.games && list.games.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-6">
-              {list.games.map((game) => (
-                <div key={game.id} className="relative">
-                  <GameCard game={game} />
-                  {isOwner && (
-                    <button
-                      className="absolute top-2 right-2 btn btn-xs btn-circle btn-error opacity-80 hover:opacity-100"
-                      onClick={() => removeGameFromList(game.id)}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <ListIcon size={64} className="mx-auto text-base-content/30 mb-4" />
-              <h3 className="text-xl font-semibold mb-2">No games in this list yet</h3>
-              <p className="text-base-content/70 mb-4">
-                {isOwner 
-                  ? 'Start adding games to build your collection!' 
-                  : 'This list is empty.'
-                }
-              </p>
-              {isOwner && (
-                <button 
-                  className="btn btn-primary"
-                  onClick={() => setShowAddGameModal(true)}
-                >
-                  <Plus size={16} className="mr-2" />
-                  Add Your First Game
-                </button>
-              )}
-            </div>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowAddGameModal(true)}>
+                <Plus size={15} aria-hidden="true" /> Add game
+              </button>
+            </>
           )}
         </div>
-      </div>
+      </header>
 
-      {/* Add Game Modal */}
-      {showAddGameModal && (
-        <div className="modal modal-open">
-          <div className="modal-box max-w-2xl">
-            <h3 className="font-bold text-lg mb-4">Add Game to List</h3>
-            
-            <div className="mb-4">
-              <div className="input-group">
-                <span>
-                  <Search size={20} />
-                </span>
-                <input 
-                  type="text" 
-                  placeholder="Search for games..." 
-                  className="input input-bordered w-full"
-                  value={gameSearchQuery}
-                  onChange={(e) => {
-                    setGameSearchQuery(e.target.value);
-                    searchGames(e.target.value);
-                  }}
-                />
+      {/* Games */}
+      <section aria-label="Games in this list" className="mt-8">
+        {games.length > 0 ? (
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            {games.map((game) => (
+              <li key={game.id} className="group/item relative">
+                <GameCard game={game} />
+                {isOwner && (
+                  <button
+                    type="button"
+                    className="btn btn-square btn-xs absolute left-1.5 top-1.5 border-0 bg-base-200/90 text-base-content opacity-100 hover:bg-error hover:text-error-content sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover/item:opacity-100"
+                    aria-label={`Remove ${game.name} from this list`}
+                    onClick={() => removeGameFromList(game.id)}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-col items-start gap-3 border-l-2 border-base-300 py-2 pl-5">
+            <p className="text-xl font-bold [font-stretch:75%]">Nothing saved here yet</p>
+            <p className="text-sm text-muted">
+              {isOwner ? 'Search for a game and add it to start this list.' : 'The owner hasn’t added any games yet.'}
+            </p>
+            {isOwner && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowAddGameModal(true)}>
+                <Plus size={16} aria-hidden="true" /> Add a game
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Add game */}
+      <Modal open={showAddGameModal} onClose={closeAddGame} labelledBy="add-game-title" className="max-w-xl">
+        <div className="p-6 sm:p-8">
+          <h2 id="add-game-title" className="text-xl font-bold">Add a game to {list.name}</h2>
+
+          <label className="input mt-5 w-full">
+            <Search size={16} className="text-subtle" aria-hidden="true" />
+            <span className="sr-only">Search games</span>
+            <input
+              data-autofocus
+              type="search"
+              placeholder="Search by name"
+              value={gameSearchQuery}
+              onChange={(e) => {
+                setGameSearchQuery(e.target.value);
+                searchGames(e.target.value);
+              }}
+            />
+          </label>
+
+          <div className="mt-4 max-h-96 min-h-32 overflow-y-auto" aria-live="polite">
+            {searchLoading ? (
+              <div className="flex justify-center py-8">
+                <span className="loading loading-spinner loading-sm text-subtle" aria-label="Searching" />
               </div>
-            </div>
-
-            <div className="max-h-96 overflow-y-auto">
-              {searchLoading && (
-                <div className="flex justify-center py-4">
-                  <div className="loading loading-spinner loading-sm"></div>
-                </div>
-              )}
-
-              {searchResults.length > 0 && (
-                <div className="space-y-2">
-                  {searchResults.map((game) => (
-                    <div key={game.id} className="flex items-center gap-3 p-3 bg-base-200 rounded-lg">
-                      {game.coverUrl && (
-                        <img 
-                          src={game.coverUrl} 
-                          alt={game.name} 
-                          className="w-12 h-16 object-cover rounded"
-                        />
-                      )}
-                      <div className="flex-1">
-                        <h4 className="font-semibold">{game.name}</h4>
-                        <p className="text-sm text-base-content/60">
-                          {new Date(game.releaseDate).getFullYear()}
-                        </p>
+            ) : searchResults.length > 0 ? (
+              <ul className="divide-y divide-base-300">
+                {searchResults.map((game) => {
+                  const already = games.some((g) => g.id === game.id);
+                  return (
+                    <li key={game.id} className="flex items-center gap-3 py-2.5">
+                      <img
+                        src={coverSrc(game.coverUrl)}
+                        alt=""
+                        onError={handleCoverError}
+                        className="h-16 w-12 shrink-0 rounded-[6px] bg-base-300 object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{game.name}</p>
+                        <p className="text-sm text-muted">{releaseYear(game.releaseDate)}</p>
                       </div>
                       <button
-                        className="btn btn-sm btn-primary"
+                        type="button"
+                        className={`btn btn-sm ${already ? 'btn-ghost' : 'btn-primary'}`}
+                        disabled={already}
                         onClick={() => addGameToList(game.id)}
+                        aria-label={already ? `${game.name} is already in this list` : `Add ${game.name}`}
                       >
-                        Add
+                        {already ? 'Added' : 'Add'}
                       </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : gameSearchQuery ? (
+              <p className="py-8 text-center text-sm text-muted">No games match “{gameSearchQuery}”.</p>
+            ) : (
+              <p className="py-8 text-center text-sm text-muted">Start typing a game's name.</p>
+            )}
+          </div>
 
-              {gameSearchQuery && !searchLoading && searchResults.length === 0 && (
-                <div className="text-center py-8 text-base-content/60">
-                  No games found for "{gameSearchQuery}"
-                </div>
-              )}
-
-              {!gameSearchQuery && (
-                <div className="text-center py-8 text-base-content/60">
-                  Start typing to search for games
-                </div>
-              )}
-            </div>
-
-            <div className="modal-action">
-              <button 
-                className="btn btn-ghost" 
-                onClick={() => {
-                  setShowAddGameModal(false);
-                  setGameSearchQuery('');
-                  setSearchResults([]);
-                }}
-              >
-                Cancel
-              </button>
-            </div>
+          <div className="mt-6 flex justify-end">
+            <button type="button" className="btn btn-ghost" onClick={closeAddGame}>
+              Done
+            </button>
           </div>
         </div>
+      </Modal>
+
+      {editValues && (
+        <ListFormModal
+          open
+          mode="edit"
+          values={editValues}
+          onChange={setEditValues}
+          onSubmit={saveEdit}
+          onClose={() => setEditValues(null)}
+        />
       )}
     </div>
   );

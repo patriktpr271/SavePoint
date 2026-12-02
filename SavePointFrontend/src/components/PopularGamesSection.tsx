@@ -1,169 +1,138 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import GameCard from './GameCard';
-import GameSectionCard from './GameSectionCard';
-import Pagination from './Pagination';
 import { GameCardDto, PagedResult, PopularityType } from '../interfaces/types';
 
 interface PopularGamesSectionProps {
   popularityType: PopularityType;
 }
 
+const PAGE_SIZE = 12;
+const itemWidth = 'w-[9.5rem] shrink-0 snap-start sm:w-40 lg:w-44';
+
+/** One home-page shelf: a titled, horizontally scrolling row of covers standing on a ledge. */
 const PopularGamesSection: React.FC<PopularGamesSectionProps> = ({ popularityType }) => {
   const [games, setGames] = useState<GameCardDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [paginationLoading, setPaginationLoading] = useState(false);
+  const [paging, setPaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pagination, setPagination] = useState({
-    pageNumber: 1,
-    pageSize: 8,
-    totalPages: 1,
-    hasNextPage: false,
-    hasPreviousPage: false,
-    totalCount: 0
-  });
+  const [page, setPage] = useState({ number: 1, total: 1, count: 0, hasNext: false, hasPrev: false });
 
-  const fetchGames = async (page: number = 1, isInitialLoad: boolean = false) => {
-    if (isInitialLoad) {
-      setLoading(true);
-    } else {
-      setPaginationLoading(true);
-    }
-    setError(null);
-    
-    try {
-      const response = await fetch(
-        `/api/game/popular/${popularityType.id}?pageNumber=${page}&pageSize=8`,
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+  const fetchGames = useCallback(
+    async (pageNumber: number, initial: boolean) => {
+      if (initial) setLoading(true);
+      else setPaging(true);
+      setError(null);
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      try {
+        const response = await fetch(
+          `/api/game/popular/${popularityType.id}?pageNumber=${pageNumber}&pageSize=${PAGE_SIZE}`
+        );
+        if (!response.ok) throw new Error(`The server answered with status ${response.status}.`);
 
-      const data: PagedResult<GameCardDto> = await response.json();
-      setGames(data.items);
-      setPagination({
-        pageNumber: data.pageNumber,
-        pageSize: data.pageSize,
-        totalPages: data.totalPages,
-        hasNextPage: data.hasNextPage,
-        hasPreviousPage: data.hasPreviousPage,
-        totalCount: data.totalCount
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to fetch ${popularityType.name} games`);
-      console.error(`Error fetching ${popularityType.name} games:`, err);
-    } finally {
-      if (isInitialLoad) {
+        const data: PagedResult<GameCardDto> = await response.json();
+        setGames(data.items);
+        setPage({
+          number: data.pageNumber,
+          total: data.totalPages,
+          count: data.totalCount,
+          hasNext: data.hasNextPage,
+          hasPrev: data.hasPreviousPage,
+        });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'The request failed.');
+      } finally {
         setLoading(false);
-      } else {
-        setPaginationLoading(false);
+        setPaging(false);
       }
-    }
-  };
+    },
+    [popularityType.id]
+  );
 
   useEffect(() => {
     fetchGames(1, true);
-  }, [popularityType.id]);
+  }, [fetchGames]);
 
-  const handlePageChange = (page: number) => {
-    console.log('Page change requested:', { from: pagination.pageNumber, to: page });
-    if (page !== pagination.pageNumber && page >= 1 && page <= pagination.totalPages && !paginationLoading) {
-      fetchGames(page, false);
-    }
+  const go = (target: number) => {
+    if (target >= 1 && target <= page.total && !paging) fetchGames(target, false);
   };
 
-  const handleRetry = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    fetchGames(pagination.pageNumber, true);
-  };
-
-  if (loading) {
-    return (
-      <GameSectionCard
-        title={popularityType.name}
-        description={popularityType.description}
-        icon={popularityType.icon}
-      >
-        <div className="flex justify-center items-center h-24">
-          <span className="loading loading-spinner loading-md"></span>
-        </div>
-      </GameSectionCard>
-    );
-  }
-
-  if (error) {
-    return (
-      <GameSectionCard
-        title={popularityType.name}
-        description={popularityType.description}
-        icon={popularityType.icon}
-      >
-        <div className="text-center py-6">
-          <div className="text-error text-md mb-2">Failed to load games</div>
-          <div className="text-base-content/60 text-xs mb-3">{error}</div>
-          <button 
-            type="button"
-            className="btn btn-primary btn-xs"
-            onClick={handleRetry}
-          >
-            Try Again
-          </button>
-        </div>
-      </GameSectionCard>
-    );
-  }
+  const headingId = `shelf-${popularityType.id}`;
+  const label = popularityType.name.toLowerCase();
 
   return (
-    <GameSectionCard
-      title={popularityType.name}
-      description={popularityType.description}
-      icon={popularityType.icon}
-      gameCount={pagination.totalCount}
-    >
-      {/* Games Grid */}
-      {games.length > 0 ? (
-        <>
-          <div className="relative">
-            {/* Pagination Loading Overlay */}
-            {paginationLoading && (
-              <div className="absolute inset-0 bg-base-200/50 backdrop-blur-sm z-10 flex items-center justify-center rounded-lg">
-                <span className="loading loading-spinner loading-md"></span>
-              </div>
-            )}
-            
-            <div className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3 transition-opacity duration-200 ${paginationLoading ? 'opacity-50' : 'opacity-100'}`}>
-              {games.map((game) => (
-                <GameCard key={game.id} game={game} />
-              ))}
-            </div>
-          </div>
-          
-          {/* Pagination */}
-          {pagination.totalPages > 1 && (
-            <Pagination
-              currentPage={pagination.pageNumber}
-              totalPages={pagination.totalPages}
-              onPageChange={handlePageChange}
-              hasNextPage={pagination.hasNextPage}
-              hasPreviousPage={pagination.hasPreviousPage}
-            />
-          )}
-        </>
-      ) : (
-        <div className="text-center py-6">
-          <div className="text-base-content/60 text-sm">
-            No games found in this category
-          </div>
+    <section aria-labelledby={headingId}>
+      <div className="mb-5 flex items-end justify-between gap-4">
+        <div>
+          <h2 id={headingId} className="text-[28px]">{popularityType.name}</h2>
+          <p className="mt-1 text-sm text-muted">{popularityType.description}</p>
         </div>
+
+        {!loading && !error && page.total > 1 && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="mr-1 hidden text-xs tabular-nums text-muted sm:inline">
+              Page {page.number} of {page.total}
+            </span>
+            <button
+              type="button"
+              className="btn btn-square btn-sm"
+              onClick={() => go(page.number - 1)}
+              disabled={!page.hasPrev || paging}
+              aria-label={`Previous page of ${label} games`}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className="btn btn-square btn-sm"
+              onClick={() => go(page.number + 1)}
+              disabled={!page.hasNext || paging}
+              aria-label={`Next page of ${label} games`}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="shelf -mx-4 flex gap-4 overflow-hidden px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8" aria-busy="true" aria-label={`Loading ${label} games`}>
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className={itemWidth}>
+              <div className="aspect-[3/4] animate-pulse rounded-[3px] bg-base-100" />
+              <div className="mt-4 h-3 w-3/4 animate-pulse rounded bg-base-100" />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-start gap-3 border-l-2 border-error/70 py-1 pl-4 sm:flex-row sm:items-center sm:gap-6">
+          <p className="text-sm">
+            <span className="font-semibold">These games couldn't be loaded.</span>{' '}
+            <span className="text-base-content/65">{error} Check that the API is running.</span>
+          </p>
+          <button type="button" className="btn btn-sm" onClick={() => fetchGames(page.number, true)}>
+            Try again
+          </button>
+        </div>
+      ) : games.length === 0 ? (
+        <p className="text-sm text-muted">
+          Nothing here yet. Games appear once players start visiting and saving them.
+        </p>
+      ) : (
+        <ul
+          className={`shelf -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-3 pt-1 transition-opacity sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8 ${
+            paging ? 'opacity-50' : ''
+          }`}
+          aria-busy={paging}
+        >
+          {games.map((game) => (
+            <li key={game.id} className={itemWidth}>
+              <GameCard game={game} onShelf />
+            </li>
+          ))}
+        </ul>
       )}
-    </GameSectionCard>
+    </section>
   );
 };
 

@@ -1,62 +1,92 @@
 import React, { useState } from 'react';
+import { Bookmark, BookmarkCheck, Check } from 'lucide-react';
 import GameDetailsModal from './GameDetailsModal';
-import { GameCardDto, GameDetailDto } from '../interfaces/types';
+import { GameCardDto } from '../interfaces/types';
+import { coverSrc, formatRating, handleCoverError, ratingTone, releaseYear } from '../lib/games';
+import { useGameDialog } from '../contexts/GameDialogContext';
+import { useTracking } from '../contexts/TrackingContext';
 
 interface GameCardProps {
   game: GameCardDto;
+  /** Draw the shelf ledge under the cover (home page rows). */
+  onShelf?: boolean;
 }
 
-const GameCard: React.FC<GameCardProps> = ({ game }) => {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false }) => {
+  const dialog = useGameDialog();
+  const { statusOf, setStatus } = useTracking();
+  // Fallback for when the card is used outside the app's dialog provider.
+  const [localOpen, setLocalOpen] = useState(false);
 
-  const handleCardClick = () => {
-    setIsModalOpen(true);
-  };
+  const rating = formatRating(game.rating);
+  const year = releaseYear(game.releaseDate);
+  const status = statusOf(game.id);
+
+  const open = () => (dialog ? dialog.openGame(game) : setLocalOpen(true));
 
   return (
-    <>
-      <div 
-        className="card bg-base-100 shadow-md cursor-pointer transform transition-transform hover:scale-105 hover:shadow-lg border border-base-300"
-        onClick={handleCardClick}
+    <div className="group relative">
+      <button
+        type="button"
+        className="block w-full cursor-pointer text-left focus-visible:outline-none"
+        onClick={open}
+        aria-label={`${game.name}, ${year}, ${rating === 'N/A' ? 'not rated' : `rated ${rating} out of 10`}${
+          status === 'want' ? ', in your Want to play list' : status === 'finished' ? ', finished' : ''
+        }`}
       >
-        <figure className="px-3 pt-3">
-          <div className="aspect-[3/4] w-full overflow-hidden rounded-lg bg-base-200">
+        <div className="relative">
+          <div className="relative aspect-[3/4] overflow-hidden rounded-[3px] bg-base-300 ring-1 ring-black/10 transition-transform duration-150 group-hover:-translate-y-0.5 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-info">
             <img
-              src={game.coverUrl || '/placeholder-game.jpg'}
+              src={coverSrc(game.coverUrl)}
               alt={game.name}
-              className="w-full h-full object-contain hover:object-cover transition-all duration-300"
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.src = '/placeholder-game.jpg';
-              }}
+              loading="lazy"
+              className="h-full w-full object-cover"
+              onError={handleCoverError}
             />
-          </div>
-        </figure>
-        <div className="card-body px-3 pb-3 pt-2">
-          <h2 className="card-title text-xs font-bold leading-tight min-h-[2rem] flex items-start mb-1" title={game.name}>
-            <span className="line-clamp-2 text-left">
-              {game.name}
-            </span>
-          </h2>
-          <div className="flex items-center justify-between mt-auto">
-            <div className="flex items-center gap-1">
-              <span className="text-xs font-medium text-base-content/80">
-                {game.rating ? `${game.rating.toFixed(1)}/10` : 'N/A'}
+            {status === 'finished' && (
+              <span className="absolute bottom-0 left-0 flex items-center gap-1 bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-accent-content" aria-hidden="true">
+                <Check size={12} strokeWidth={3} /> Finished
               </span>
-            </div>
-            <div className="text-xs text-base-content/60 font-medium">
-              {new Date(game.releaseDate).getFullYear()}
-            </div>
+            )}
           </div>
+          {onShelf && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-2 -bottom-[7px] h-[7px] bg-ledge shadow-[0_10px_12px_-8px_var(--ledge-shadow)]"
+            />
+          )}
         </div>
-      </div>
 
-      <GameDetailsModal
-        game={game}
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-      />
-    </>
+        <div className={`flex items-start justify-between gap-2 ${onShelf ? 'mt-4' : 'mt-2.5'}`}>
+          <span className="line-clamp-2 text-sm font-semibold leading-snug" title={game.name}>
+            {game.name}
+          </span>
+          <span className={`score shrink-0 rounded-[3px] px-1.5 py-px text-[13px] leading-5 ${ratingTone(game.rating)}`}>
+            {rating}
+          </span>
+        </div>
+        <span className="mt-0.5 block text-xs text-muted">{year}</span>
+      </button>
+
+      {status !== 'finished' && (
+        <button
+          type="button"
+          onClick={() => setStatus(game, status === 'want' ? null : 'want')}
+          className={`absolute right-1.5 top-1.5 grid size-8 place-items-center rounded-[var(--radius-field)] shadow-md transition-opacity focus-visible:opacity-100 ${
+            status === 'want'
+              ? 'bg-secondary text-secondary-content opacity-100'
+              : 'bg-base-100/95 text-base-content opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+          }`}
+          aria-label={status === 'want' ? `Remove ${game.name} from Want to play` : `Add ${game.name} to Want to play`}
+          aria-pressed={status === 'want'}
+          title={status === 'want' ? 'In Want to play' : 'Want to play'}
+        >
+          {status === 'want' ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
+        </button>
+      )}
+
+      {!dialog && <GameDetailsModal game={game} isOpen={localOpen} onClose={() => setLocalOpen(false)} />}
+    </div>
   );
 };
 

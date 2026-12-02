@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, Check, Circle } from 'lucide-react';
+import Modal from './ui/Modal';
+import BrandMark from './ui/BrandMark';
 
 interface RegisterModalProps {
   isOpen: boolean;
@@ -7,305 +9,277 @@ interface RegisterModalProps {
   onSwitchToLogin?: () => void;
 }
 
-const RegisterModal: React.FC<RegisterModalProps> = ({ isOpen, onClose, onSwitchToLogin }) => {
-  const initialFormState = {
-    username: '',
-    displayName: '',
-    email: '',
-    password: '',
-    confirmPassword: ''
-  };
+const initialFormState = {
+  username: '',
+  displayName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+};
 
+const passwordRules = [
+  { label: 'At least 6 characters', test: (p: string) => p.length >= 6 },
+  { label: 'One uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
+  { label: 'One number', test: (p: string) => /[0-9]/.test(p) },
+  { label: 'One symbol, like ! or #', test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+];
+
+const Field: React.FC<{
+  id: string;
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}> = ({ id, label, hint, children }) => (
+  <div>
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
+      {label}
+    </label>
+    {children}
+    {hint && <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">{hint}</p>}
+  </div>
+);
+
+const RegisterModal: React.FC<RegisterModalProps> = ({ isOpen, onClose, onSwitchToLogin }) => {
   const [formData, setFormData] = useState(initialFormState);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [created, setCreated] = useState(false);
 
   const handleClose = () => {
     setFormData(initialFormState);
     setErrors([]);
+    setShowPassword(false);
+    setCreated(false);
     onClose();
-  };
-
-  const validatePassword = (password: string): string[] => {
-    const validationErrors: string[] = [];
-    
-    if (password.length < 6) {
-      validationErrors.push("Password must be at least 6 characters long");
-    }
-    if (!/[A-Z]/.test(password)) {
-      validationErrors.push("Password must contain at least one uppercase letter");
-    }
-    if (!/[0-9]/.test(password)) {
-      validationErrors.push("Password must contain at least one number");
-    }
-    if (!/[^A-Za-z0-9]/.test(password)) {
-      validationErrors.push("Password must contain at least one special character");
-    }
-    
-    return validationErrors;
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    setErrors([]); // Clear errors when user types
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    setErrors([]);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    
-    // Basic validation
+
     const newErrors: string[] = [];
-
-    if (!formData.username || !formData.displayName || !formData.email || !formData.password || !formData.confirmPassword) {
-      newErrors.push('All fields are required');
+    if (Object.values(formData).some((v) => !v)) newErrors.push('Fill in every field to create your account.');
+    if (formData.password !== formData.confirmPassword) newErrors.push("The two passwords don't match.");
+    const unmet = passwordRules.filter((r) => !r.test(formData.password));
+    if (formData.password && unmet.length > 0) {
+      newErrors.push(`Your password still needs: ${unmet.map((r) => r.label.toLowerCase()).join(', ')}.`);
     }
-
-    if (formData.password !== formData.confirmPassword) {
-      newErrors.push('Passwords do not match');
-    }
-
-    // Validate password requirements
-    if (formData.password) {
-      const passwordErrors = validatePassword(formData.password);
-      newErrors.push(...passwordErrors);
-    }
-
     if (newErrors.length > 0) {
       setErrors(newErrors);
-      setLoading(false);
       return;
     }
 
+    setLoading(true);
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include', // Important for cookie-based auth
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
-          userName: formData.username, // Match backend property name
+          userName: formData.username,
           displayName: formData.displayName,
           email: formData.email,
-          password: formData.password
+          password: formData.password,
         }),
       });
 
       if (response.ok) {
-        handleClose();
-        // TODO: Show success message
+        setCreated(true);
+        return;
+      }
+
+      const data = await response.json().catch(() => ({}));
+      if (data.errors) {
+        const modelStateErrors: string[] = [];
+        Object.values(data.errors).forEach((errorArray) => {
+          if (Array.isArray(errorArray)) modelStateErrors.push(...errorArray);
+        });
+        setErrors(modelStateErrors);
+      } else if (data.message) {
+        setErrors([data.message]);
       } else {
-        const data = await response.json();
-        // Handle ModelState errors from backend
-        if (data.errors) {
-          const modelStateErrors: string[] = [];
-          Object.values(data.errors).forEach((errorArray: any) => {
-            if (Array.isArray(errorArray)) {
-              modelStateErrors.push(...errorArray);
-            }
-          });
-          setErrors(modelStateErrors);
-        } else if (data.message) {
-          setErrors([data.message]);
-        } else {
-          setErrors(['Registration failed. Please try again.']);
-        }
+        setErrors(["Your account couldn't be created. Try again in a moment."]);
       }
     } catch (err) {
       console.error('Registration error:', err);
-      setErrors(['An unexpected error occurred. Please try again.']);
+      setErrors(["Couldn't reach SavePoint. Check your connection and try again."]);
     } finally {
       setLoading(false);
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="modal modal-open">
-      <div className="modal-box max-w-md mx-auto bg-gradient-to-br from-base-100 to-base-200 shadow-2xl border border-base-300">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 mx-auto mb-4 bg-gradient-to-r from-orange-500 to-emerald-500 rounded-full flex items-center justify-center shadow-lg">
-            <span className="text-2xl font-bold text-white">SP</span>
-          </div>
-          <h2 className="text-3xl font-bold bg-gradient-to-r from-orange-500 to-emerald-500 bg-clip-text text-transparent mb-2">Join SavePoint</h2>
-          <p className="text-base-content/70">Create your account to start your gaming journey</p>
-        </div>
-        
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Username Field */}
-          <div className="form-control">
-            <label className="label">
-              <span className="label-text font-semibold text-base-content/80">Username</span>
-            </label>
-            <input
-              type="text"
-              name="username"
-              value={formData.username}
-              onChange={handleInputChange}
-              className="input input-bordered w-full focus:border-orange-500 focus:ring-2 focus:ring-orange-200 bg-gray-700 transition-all duration-200 hover:bg-gray-600"
-              placeholder="Choose a username"
-              required
-            />
-          </div>
+    <Modal open={isOpen} onClose={handleClose} labelledBy="register-title" className="max-w-md">
+      <div className="p-6 sm:p-8">
+        <BrandMark size={32} />
 
-          {/* Display Name Field */}
-          <div className="form-control">
-            <label className="label">
-              <span className="label-text font-semibold text-base-content/80">Display Name</span>
-            </label>
-            <input
-              type="text"
-              name="displayName"
-              value={formData.displayName}
-              onChange={handleInputChange}
-              className="input input-bordered w-full focus:border-orange-500 focus:ring-2 focus:ring-orange-200 bg-gray-700 transition-all duration-200 hover:bg-gray-600"
-              placeholder="Your display name"
-              required
-            />
-          </div>
-
-          {/* Email Field */}
-          <div className="form-control">
-            <label className="label">
-              <span className="label-text font-semibold text-base-content/80">Email Address</span>
-            </label>
-            <input
-              type="email"
-              name="email"
-              value={formData.email}
-              onChange={handleInputChange}
-              className="input input-bordered w-full focus:border-orange-500 focus:ring-2 focus:ring-orange-200 bg-gray-700 transition-all duration-200 hover:bg-gray-600"
-              placeholder="Enter your email"
-              required
-            />
-          </div>
-
-          {/* Password Field */}
-          <div className="form-control">
-            <label className="label">
-              <span className="label-text font-semibold text-base-content/80">Password</span>
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                name="password"
-                value={formData.password}
-                onChange={handleInputChange}
-                className="input input-bordered w-full pr-12 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 bg-gray-700 transition-all duration-200 hover:bg-gray-600"
-                placeholder="Create a strong password"
-                required
-              />
-              <span
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-base-content/60 hover:text-base-content transition-colors cursor-pointer"
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </span>
-            </div>
-          </div>
-
-          {/* Confirm Password Field */}
-          <div className="form-control">
-            <label className="label">
-              <span className="label-text font-semibold text-base-content/80">Confirm Password</span>
-            </label>
-            <div className="relative">
-              <input
-                type={showConfirmPassword ? "text" : "password"}
-                name="confirmPassword"
-                value={formData.confirmPassword}
-                onChange={handleInputChange}
-                className="input input-bordered w-full pr-12 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 bg-gray-700 transition-all duration-200 hover:bg-gray-600"
-                placeholder="Confirm your password"
-                required
-              />
-              <span
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-base-content/60 hover:text-base-content transition-colors cursor-pointer"
-              >
-                {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </span>
-            </div>
-          </div>
-
-          {/* Error Display */}
-          {errors.length > 0 && (
-            <div className="alert alert-error">
-              <svg xmlns="http://www.w3.org/2000/svg" className="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div className="flex flex-col">
-                {errors.map((error, index) => (
-                  <span key={index}>{error}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Submit Button */}
-          <button 
-            type="submit" 
-            className="btn bg-gradient-to-r from-orange-500 to-emerald-500 hover:from-orange-600 hover:to-emerald-600 border-0 text-white w-full py-3 text-lg font-semibold shadow-lg hover:shadow-xl transition-all duration-200 transform hover:-translate-y-0.5" 
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <span className="loading loading-spinner loading-sm"></span>
-                Creating Account...
-              </>
-            ) : (
-              'Create Account'
-            )}
-          </button>
-
-          {/* Divider */}
-          <div className="divider my-6 text-base-content/50">or</div>
-
-          {/* Sign In Link */}
-          <div className="text-center bg-base-200/50 rounded-lg p-4 border border-base-300/50">
-            <p className="text-base-content/70">
-              Already have an account?{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  if (onSwitchToLogin) {
-                    handleClose();
-                    onSwitchToLogin();
-                  }
-                }}
-                className="text-orange-600 hover:text-orange-700 font-semibold underline decoration-transparent hover:decoration-current transition-all"
-              >
-                Sign in here
-              </button>
+        {created ? (
+          <div role="status">
+            <h2 id="register-title" className="mt-5 text-2xl font-bold">Account created</h2>
+            <p className="mt-2 text-sm text-base-content/70">
+              Welcome to SavePoint, {formData.displayName}. Sign in to start building your lists.
             </p>
-          </div>
-
-          {/* Cancel Button */}
-          <div className="modal-action mt-8">
-            <button 
-              type="button" 
-              className="btn btn-ghost w-full hover:bg-base-200 transition-colors" 
-              onClick={handleClose} 
-              disabled={loading}
+            <button
+              type="button"
+              className="btn btn-primary mt-7 w-full"
+              onClick={() => {
+                handleClose();
+                onSwitchToLogin?.();
+              }}
             >
-              Cancel
+              Sign in
             </button>
           </div>
-        </form>
+        ) : (
+          <>
+            <h2 id="register-title" className="mt-5 text-2xl font-bold">Create your save file</h2>
+            <p className="mt-1.5 text-sm text-base-content/65">
+              Track what you want to play, what you've finished, and what you thought of it.
+            </p>
+
+            <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="reg-username" label="Username" hint="Used to sign in">
+                  <input
+                    id="reg-username"
+                    data-autofocus
+                    name="username"
+                    autoComplete="username"
+                    value={formData.username}
+                    onChange={handleInputChange}
+                    className="input w-full"
+                    placeholder="player_one"
+                    aria-describedby="reg-username-hint"
+                    required
+                  />
+                </Field>
+                <Field id="reg-display" label="Display name" hint="Shown on your reviews">
+                  <input
+                    id="reg-display"
+                    name="displayName"
+                    autoComplete="nickname"
+                    value={formData.displayName}
+                    onChange={handleInputChange}
+                    className="input w-full"
+                    placeholder="Player One"
+                    aria-describedby="reg-display-hint"
+                    required
+                  />
+                </Field>
+              </div>
+
+              <Field id="reg-email" label="Email">
+                <input
+                  id="reg-email"
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  className="input w-full"
+                  placeholder="you@example.com"
+                  required
+                />
+              </Field>
+
+              <Field id="reg-password" label="Password">
+                <div className="relative">
+                  <input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    name="password"
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={handleInputChange}
+                    className="input w-full pr-11"
+                    aria-describedby="reg-password-rules"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="btn btn-ghost btn-xs btn-square absolute right-2 top-1/2 -translate-y-1/2 text-muted"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                <ul id="reg-password-rules" className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                  {passwordRules.map((rule) => {
+                    const met = rule.test(formData.password);
+                    return (
+                      <li key={rule.label} className={`flex items-center gap-1.5 ${met ? 'text-accent' : 'text-muted'}`}>
+                        {met ? <Check size={12} aria-hidden="true" /> : <Circle size={10} aria-hidden="true" />}
+                        {rule.label}
+                        <span className="sr-only">{met ? '(done)' : '(not yet)'}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Field>
+
+              <Field id="reg-confirm" label="Confirm password">
+                <input
+                  id="reg-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                  value={formData.confirmPassword}
+                  onChange={handleInputChange}
+                  className="input w-full"
+                  required
+                />
+              </Field>
+
+              {errors.length > 0 && (
+                <div role="alert" className="flex gap-3 rounded-field border border-error/40 bg-error/10 p-3 text-sm text-error">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <ul className="space-y-1">
+                    {errors.map((error, index) => (
+                      <li key={index}>{error}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <button type="submit" className="btn btn-primary w-full" disabled={loading}>
+                {loading ? (
+                  <>
+                    <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+                    Creating account…
+                  </>
+                ) : (
+                  'Create account'
+                )}
+              </button>
+            </form>
+
+            {onSwitchToLogin && (
+              <p className="mt-6 text-center text-sm text-base-content/65">
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClose();
+                    onSwitchToLogin();
+                  }}
+                  className="font-medium underline underline-offset-4"
+                >
+                  Sign in
+                </button>
+              </p>
+            )}
+          </>
+        )}
       </div>
-      <form method="dialog" className="modal-backdrop">
-        <button onClick={handleClose}>close</button>
-      </form>
-    </div>
+    </Modal>
   );
 };
 

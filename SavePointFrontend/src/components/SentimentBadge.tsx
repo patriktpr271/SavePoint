@@ -6,18 +6,11 @@ interface Props {
   reviewId: string;
 }
 
-const labelStyle: Record<SentimentLabel, string> = {
-  POSITIVE: 'badge-success',
-  NEGATIVE: 'badge-error',
-  NEUTRAL:  'badge-ghost',
-  MIXED:    'badge-warning',
-};
-
-const labelEmoji: Record<SentimentLabel, string> = {
-  POSITIVE: '😊',
-  NEGATIVE: '😡',
-  NEUTRAL:  '😐',
-  MIXED:    '🤔',
+const toneColour: Record<SentimentLabel, string> = {
+  POSITIVE: 'bg-score-great',
+  NEGATIVE: 'bg-score-poor',
+  NEUTRAL: 'bg-base-content/40',
+  MIXED: 'bg-score-good',
 };
 
 const SentimentBadge: React.FC<Props> = ({ reviewId }) => {
@@ -61,7 +54,7 @@ const SentimentBadge: React.FC<Props> = ({ reviewId }) => {
   }, [reviewId]);
 
   if (loading) {
-    return <span className="badge badge-ghost badge-sm">analyzing…</span>;
+    return <span className="text-xs text-subtle">Reading tone…</span>;
   }
   if (!data) {
     return null;
@@ -76,10 +69,11 @@ const SentimentBadge: React.FC<Props> = ({ reviewId }) => {
 
   return (
     <span
-      className={`badge badge-sm gap-1 ${labelStyle[data.sentiment]}`}
-      title={`Sentiment: ${data.sentiment} (${dominantPct}%) — analysed by AWS Comprehend`}
+      className="inline-flex items-center gap-1.5 text-xs text-base-content/65"
+      title={`Tone detected by AWS Comprehend, ${dominantPct}% confidence`}
     >
-      {labelEmoji[data.sentiment]} {data.sentiment.toLowerCase()} {dominantPct}%
+      <span className={`size-2 rounded-full ${toneColour[data.sentiment]}`} aria-hidden="true" />
+      Reads as {data.sentiment.toLowerCase()}
     </span>
   );
 };

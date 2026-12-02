@@ -30,8 +30,8 @@ describe('LoginModal Component', () => {
   it('renders login form when modal is open', () => {
     renderWithProviders(<LoginModal isOpen={true} onClose={mockOnClose} />);
 
-    expect(screen.getByPlaceholderText(/email or username/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/password/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/email or username/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
   });
 
