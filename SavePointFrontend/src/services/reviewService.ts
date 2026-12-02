@@ -170,11 +170,16 @@ export const reviewService = {
 
   // Get sentiment analysis for a review (produced by the Lambda).
   // Returns null when the Lambda hasn't processed it yet (HTTP 202).
-  async getReviewSentiment(reviewId: string): Promise<ReviewSentimentDto | null> {
+  // null = not analysed yet; 'off' = this deployment has no sentiment analysis (HTTP 204).
+  async getReviewSentiment(reviewId: string): Promise<ReviewSentimentDto | null | 'off'> {
     const response = await fetch(
       `${API_BASE_URL}/review/${reviewId}/sentiment`,
       { credentials: 'include' }
     );
+
+    if (response.status === 204) {
+      return 'off';
+    }
 
     if (response.status === 202 || response.status === 404) {
       return null;

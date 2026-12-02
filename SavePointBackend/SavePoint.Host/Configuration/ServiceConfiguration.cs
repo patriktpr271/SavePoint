@@ -38,6 +38,12 @@ namespace SavePoint.Host.Configuration
             // Business service layer
             services.AddBusinessServices();
 
+            // Optional AWS review sentiment (off unless configured)
+            services.AddReviewSentiment(configuration);
+
+            // Reverse proxy, data-protection keys, health checks, rate limits
+            services.AddHostingServices(configuration);
+
             // External services (IGDB, etc.)
             services.AddExternalServices(configuration);
 

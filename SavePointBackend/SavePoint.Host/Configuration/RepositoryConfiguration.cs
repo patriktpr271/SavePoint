@@ -10,6 +10,7 @@ namespace SavePoint.Host.Configuration
             // Register repositories
             services.AddScoped<IGenreRepository, GenreRepository>();
             services.AddScoped<IGameRepository, GameRepository>();
+            services.AddScoped<IReviewRepository, ReviewRepository>();
             services.AddScoped<ICompanyRepository, CompanyRepository>();
             services.AddScoped<IPlatfromRepository, PlatfromRepository>();
             services.AddScoped<IPopularityRepository, PopularityRepository>();

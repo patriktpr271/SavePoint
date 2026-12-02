@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.RateLimiting;
+using SavePoint.Host.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -28,6 +30,7 @@ namespace SavePoint.Host.Controllers
             _roleManager = roleManager;
         }
 
+        [EnableRateLimiting(HostingConfiguration.AuthRateLimitPolicy)]
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterDto dto)
         {
@@ -58,6 +61,7 @@ namespace SavePoint.Host.Controllers
             return BadRequest(ModelState);
         }
 
+        [EnableRateLimiting(HostingConfiguration.AuthRateLimitPolicy)]
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {

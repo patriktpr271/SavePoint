@@ -1,6 +1,12 @@
 using Microsoft.AspNetCore.Identity;
 using SavePoint.Host.Configuration;
 
+// Container health check: "dotnet SavePoint.Host.dll healthcheck" (no shell or curl in the image).
+if (args.Length > 0 && args[0] == "healthcheck")
+{
+    return await HostingConfiguration.RunHealthCheckAsync();
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Register all application services using the organized configuration classes
@@ -14,7 +20,8 @@ await app.SeedDatabaseAsync();
 // Configure the web API pipeline
 app.ConfigureWebApiPipeline();
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 // No-op email sender for development/testing
 public class NoOpEmailSender : IEmailSender<SavePoint.Entities.Users.ApplicationUser>

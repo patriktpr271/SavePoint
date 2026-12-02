@@ -14,13 +14,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="AWSSDK.SQS" Version="3.7.400.42" />
+    <PackageReference Include="AWSSDK.DynamoDBv2" Version="3.7.400.42" />
     <PackageReference Include="Hangfire.AspNetCore" Version="1.8.21" />
     <PackageReference Include="Hangfire.Core" Version="1.8.21" />
-    <PackageReference Include="Hangfire.SqlServer" Version="1.8.21" />
+    <PackageReference Include="Hangfire.PostgreSql" Version="1.20.12" />
     <PackageReference Include="IGDB" Version="6.1.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.0">
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.11">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
@@ -39,19 +41,14 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);$(SpaRoot)node_modules\**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <Target Name="BuildFrontendForPublish"
-          BeforeTargets="ComputeFilesToPublish"
-          Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)package.json')">
+  <Target Name="BuildFrontendForPublish" BeforeTargets="ComputeFilesToPublish" Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)package.json')">
     <Message Text="Building frontend for publish..." Importance="high" />
     <Exec Command="npm ci" WorkingDirectory="$(SpaRoot)" Condition="Exists('$(SpaRoot)package-lock.json')" />
     <Exec Command="npm install" WorkingDirectory="$(SpaRoot)" Condition="!Exists('$(SpaRoot)package-lock.json')" />
     <Exec Command="npm run build" WorkingDirectory="$(SpaRoot)" />
   </Target>
 
-  <Target Name="IncludeFrontendInPublish"
-          AfterTargets="BuildFrontendForPublish"
-          BeforeTargets="ComputeFilesToPublish"
-          Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)dist')">
+  <Target Name="IncludeFrontendInPublish" AfterTargets="BuildFrontendForPublish" BeforeTargets="ComputeFilesToPublish" Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)dist')">
     <Message Text="Including frontend files in publish output..." Importance="high" />
     <ItemGroup>
       <_FrontendFiles Include="$(SpaRoot)dist\**\*" />
@@ -64,9 +61,7 @@
   </Target>
 
   <!-- Clean frontend on clean -->
-  <Target Name="CleanFrontend"
-          AfterTargets="Clean"
-          Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)dist')">
+  <Target Name="CleanFrontend" AfterTargets="Clean" Condition="'$(DisableFrontendBuild)' != 'true' and Exists('$(SpaRoot)dist')">
     <Message Text="Cleaning frontend build output..." Importance="high" />
     <RemoveDir Directories="$(SpaRoot)dist" />
   </Target>

@@ -35,8 +35,10 @@ namespace SavePoint.DAL.Repositories
 			// Text search in name and summary
 			if (!string.IsNullOrWhiteSpace(search))
 			{
-				query = query.Where(g => g.Name.Contains(search) || 
-									   (g.Summary != null && g.Summary.Contains(search)));
+				var term = search.ToLower();
+				// Lower-case both sides: PostgreSQL LIKE is case-sensitive (SQL Server's default collation wasn't).
+				query = query.Where(g => g.Name.ToLower().Contains(term) || 
+									   (g.Summary != null && g.Summary.ToLower().Contains(term)));
 			}
 
 			// Rating range filtering

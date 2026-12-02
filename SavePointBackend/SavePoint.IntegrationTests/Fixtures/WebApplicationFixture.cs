@@ -20,7 +20,10 @@ namespace SavePoint.IntegrationTests.Fixtures
 
         public WebApplicationFixture()
         {
-            _useInMemoryDatabase = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+            // SQLite in memory by default; set SAVEPOINT_TEST_POSTGRES to a PostgreSQL connection
+            // string to run the suite against a real database instead.
+            var postgres = Environment.GetEnvironmentVariable("SAVEPOINT_TEST_POSTGRES");
+            _useInMemoryDatabase = string.IsNullOrWhiteSpace(postgres);
             
             if (_useInMemoryDatabase)
             {
@@ -29,7 +32,7 @@ namespace SavePoint.IntegrationTests.Fixtures
             }
             else
             {
-                _connectionString = $"Server=(localdb)\\mssqllocaldb;Database=SavePointIntegrationTest_{Guid.NewGuid()};Trusted_Connection=true;MultipleActiveResultSets=true";
+                _connectionString = postgres;
             }
         }
 
@@ -82,7 +85,7 @@ namespace SavePoint.IntegrationTests.Fixtures
                 {
                     services.AddDbContext<ApplicationDbContext>(options =>
                     {
-                        options.UseSqlServer(_connectionString!);
+                        options.UseNpgsql(_connectionString!);
                     });
                 }
 

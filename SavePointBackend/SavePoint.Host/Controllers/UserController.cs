@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.RateLimiting;
+using SavePoint.Host.Configuration;
 ﻿using Microsoft.AspNetCore.Mvc;
 using SavePoint.BusinessLogic.Services;
 using SavePoint.Common.Dtos.Users;
@@ -15,6 +17,7 @@ namespace SavePoint.Host.Controllers
 			this.userService = userService;
 		}
 
+		[EnableRateLimiting(HostingConfiguration.AuthRateLimitPolicy)]
 		[HttpPost("register")]
 		public async Task<IActionResult> Register([FromBody] RegisterDto dto)
 		{

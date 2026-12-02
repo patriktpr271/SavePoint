@@ -72,7 +72,8 @@ namespace SavePoint.DAL.Repositories
 			// Apply search filter
 			if (!string.IsNullOrWhiteSpace(search))
 			{
-				query = query.Where(ul => ul.Name.Contains(search) || ul.Description.Contains(search));
+				var term = search.ToLower();
+				query = query.Where(ul => ul.Name.ToLower().Contains(term) || ul.Description.ToLower().Contains(term));
 			}
 
 			// Apply sorting

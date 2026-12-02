@@ -12,6 +12,13 @@ namespace SavePoint.DAL.Contexts
 {
     public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
+        static ApplicationDbContext()
+        {
+            // Store DateTime as PostgreSQL "timestamp without time zone", like SQL Server's datetime2 did,
+            // so existing code (UtcNow values, DateTime.MinValue for "no release date") works unchanged.
+            AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+        }
+
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
         {
         }

@@ -27,6 +27,11 @@ const SentimentBadge: React.FC<Props> = ({ reviewId }) => {
         const result = await reviewService.getReviewSentiment(reviewId);
         if (cancelled) return;
 
+        if (result === 'off') {
+          setLoading(false);
+          return;
+        }
+
         if (result) {
           setData(result);
           setLoading(false);

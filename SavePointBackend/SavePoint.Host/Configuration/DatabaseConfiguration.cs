@@ -12,11 +12,11 @@ namespace SavePoint.Host.Configuration
                 ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
 
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlServer(connectionString, sql =>
-                    sql.EnableRetryOnFailure(
+                options.UseNpgsql(connectionString, npgsql =>
+                    npgsql.EnableRetryOnFailure(
                         maxRetryCount: 10,
                         maxRetryDelay: TimeSpan.FromSeconds(5),
-                        errorNumbersToAdd: null)));
+                        errorCodesToAdd: null)));
 
             services.AddScoped<DatabaseSeederService>();
             return services;
@@ -27,7 +27,12 @@ namespace SavePoint.Host.Configuration
             using var scope = app.Services.CreateScope();
 
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            await db.Database.MigrateAsync(); // ensures SavePoint DB is created + migrations applied
+            // Migrations are written for PostgreSQL. Other providers (the SQLite used by the
+            // integration tests) just get the schema created from the model.
+            if (db.Database.IsNpgsql())
+                await db.Database.MigrateAsync();
+            else
+                await db.Database.EnsureCreatedAsync();
 
             var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeederService>();
             await seeder.SeedAsync();

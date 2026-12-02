@@ -36,44 +36,46 @@ namespace SavePoint.Host.Configuration
 
         public static WebApplication ConfigureWebApiPipeline(this WebApplication app)
         {
+            // Read X-Forwarded-* from the local reverse proxy first, so everything after sees
+            // the real client IP and scheme. TLS itself is handled by the proxy (Caddy).
+            app.UseForwardedHeaders();
+
             // Global exception handling (should be one of the first middleware)
             app.UseGlobalExceptionHandling();
 
-            // Configure the HTTP request pipeline
             if (app.Environment.IsDevelopment())
             {
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
 
-            app.UseHttpsRedirection();
+            // Unauthenticated liveness + database check for container health checks.
+            app.MapHealthChecks("/healthz");
 
             // CORS middleware (should be before authentication)
             app.UseCors("AllowFrontend");
 
-            // Only serve static files in production (when frontend is built into wwwroot)
+            // Outside development the built frontend is served from wwwroot by this app.
             if (!app.Environment.IsDevelopment())
             {
-                // Serve static files from wwwroot (for frontend in production)
                 app.UseDefaultFiles();
                 app.UseStaticFiles();
-                app.UseHttpsRedirection();
             }
+
+            app.UseRateLimiter();
 
             // Authentication & Authorization middleware (order is important!)
             app.UseAuthentication();
             app.UseAuthorization();
 
-            // Hangfire dashboard (after authentication for security)
-            // Will be skipped automatically in test environment
+            // Hangfire dashboard (admin only; skipped automatically in the test environment)
             app.UseHangfireDashboard();
 
             app.MapControllers();
 
-            // Only use fallback to index.html in production (for SPA routing)
+            // SPA routing: unknown non-API paths get index.html
             if (!app.Environment.IsDevelopment())
             {
-                // Fallback to index.html for SPA routing
                 app.MapFallbackToFile("index.html");
             }
 

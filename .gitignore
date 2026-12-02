@@ -88,3 +88,7 @@ override.tf.json
 
 # Local tooling caches
 *.lscache
+
+# Local secrets and container data
+.env
+savepoint-data/

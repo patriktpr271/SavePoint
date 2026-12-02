@@ -8,15 +8,18 @@ namespace SavePoint.Host.Services
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly ILogger<DatabaseSeederService> _logger;
+        private readonly IConfiguration _configuration;
 
         public DatabaseSeederService(
             UserManager<ApplicationUser> userManager,
             RoleManager<IdentityRole> roleManager,
-            ILogger<DatabaseSeederService> logger)
+            ILogger<DatabaseSeederService> logger,
+            IConfiguration configuration)
         {
             _userManager = userManager;
             _roleManager = roleManager;
             _logger = logger;
+            _configuration = configuration;
         }
 
         public async Task SeedAsync()
@@ -49,10 +52,17 @@ namespace SavePoint.Host.Services
 
         private async Task CreateDefaultAdminUser()
         {
-            const string adminEmail = "admin@savepoint.com";
-            const string adminPassword = "Admin123!";
-            const string adminUserName = "admin";
-            const string adminDisplayName = "System Administrator";
+            // The admin account comes from configuration (Admin__Password etc. in the environment).
+            // Without a password nothing is created: a public site must not ship a known login.
+            var adminPassword = _configuration["Admin:Password"];
+            if (string.IsNullOrWhiteSpace(adminPassword))
+            {
+                _logger.LogInformation("Admin:Password not set; skipping admin account creation");
+                return;
+            }
+            var adminEmail = _configuration["Admin:Email"] ?? "admin@savepoint.local";
+            var adminUserName = _configuration["Admin:UserName"] ?? "admin";
+            const string adminDisplayName = "Administrator";
 
             var existingAdmin = await _userManager.FindByEmailAsync(adminEmail);
             if (existingAdmin == null)
@@ -70,8 +80,7 @@ namespace SavePoint.Host.Services
                 if (result.Succeeded)
                 {
                     await _userManager.AddToRoleAsync(adminUser, "Admin");
-                    _logger.LogInformation($"Default admin user created with email: {adminEmail}");
-                    _logger.LogWarning($"IMPORTANT: Change the default admin password! Email: {adminEmail}, Password: {adminPassword}");
+                    _logger.LogInformation("Admin account '{UserName}' created", adminUserName);
                 }
                 else
                 {
