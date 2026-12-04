@@ -15,6 +15,8 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		Task<UserList> UpdateAsync(UserList userList);
 		Task DeleteAsync(Guid id);
 		Task<bool> IsGameInListAsync(Guid listId, Guid gameId);
+		Task<int> CountUserListsAsync(string userId);
+		Task<int> CountListItemsAsync(Guid listId);
 		Task<UserListItem?> GetListItemAsync(Guid listId, Guid gameId);
 		Task<UserListItem> AddGameToListAsync(Guid listId, Guid gameId);
 		Task RemoveGameFromListAsync(Guid listId, Guid gameId);

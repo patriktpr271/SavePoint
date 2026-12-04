@@ -141,6 +141,16 @@ namespace SavePoint.DAL.Repositories
 				.AnyAsync(uli => uli.UserListId == listId && uli.GameId == gameId);
 		}
 
+		public Task<int> CountUserListsAsync(string userId)
+		{
+			return _context.UserLists.CountAsync(ul => ul.UserId == userId);
+		}
+
+		public Task<int> CountListItemsAsync(Guid listId)
+		{
+			return _context.UserListItems.CountAsync(uli => uli.UserListId == listId);
+		}
+
 		public async Task<UserListItem?> GetListItemAsync(Guid listId, Guid gameId)
 		{
 			return await _context.UserListItems

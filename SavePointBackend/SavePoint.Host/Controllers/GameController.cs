@@ -1,12 +1,20 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
+using SavePoint.Host.Configuration;
 using SavePoint.BusinessLogic.Services.Interfaces;
 
 namespace SavePoint.Host.Controllers
 {
 	[ApiController]
 	[Route("api/game")] // Changed to match frontend expectation
+	[OutputCache(PolicyName = OutputCachePolicies.Games)]
 	public class GameController : ControllerBase
 	{
+		public const int MaxSearchLength = 100;
+		public const int MaxFilterValues = 20;
+		public const int MaxPageNumber = 1000;
+
 		private readonly IGameService _gameService;
 
 		public GameController(IGameService gameService)
@@ -15,6 +23,7 @@ namespace SavePoint.Host.Controllers
 		}
 
 		[HttpGet]
+		[EnableRateLimiting(HostingConfiguration.SearchRateLimitPolicy)]
 		public async Task<IActionResult> GetGames(
 			[FromQuery] int pageNumber = 1,
 			[FromQuery] int pageSize = 20,
@@ -31,6 +40,14 @@ namespace SavePoint.Host.Controllers
 		{
 			if (pageNumber < 1) pageNumber = 1;
 			if (pageSize < 1 || pageSize > 100) pageSize = 20;
+
+			// Keep each query cheap: bounded term, filters and paging depth.
+			if (pageNumber > MaxPageNumber)
+				return BadRequest(new { Message = $"pageNumber can be at most {MaxPageNumber}." });
+			if (search != null && search.Length > MaxSearchLength)
+				return BadRequest(new { Message = $"Search text can be at most {MaxSearchLength} characters." });
+			if ((platforms?.Length ?? 0) > MaxFilterValues || (companies?.Length ?? 0) > MaxFilterValues || (genres?.Length ?? 0) > MaxFilterValues)
+				return BadRequest(new { Message = $"Each filter accepts at most {MaxFilterValues} values." });
 
 			// Validate sort parameters
 			if (!string.IsNullOrEmpty(sortBy))

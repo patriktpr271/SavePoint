@@ -11,10 +11,15 @@ namespace SavePoint.Host.Configuration
             {
                 var clientId = configuration["IGDB:ClientId"] 
                     ?? throw new InvalidOperationException("IGDB:ClientId is not configured");
-                var accessToken = configuration["IGDB:AccessToken"] 
-                    ?? throw new InvalidOperationException("IGDB:AccessToken is not configured");
-                
-                return new IGDBClient(clientId, accessToken);
+                // The IGDB client takes the Twitch client secret and fetches its own access tokens.
+                // IGDB:AccessToken is the old name of the same setting.
+                var clientSecret = configuration["IGDB:ClientSecret"];
+                if (string.IsNullOrWhiteSpace(clientSecret))
+                    clientSecret = configuration["IGDB:AccessToken"];
+                clientSecret = clientSecret
+                    ?? throw new InvalidOperationException("IGDB:ClientSecret is not configured");
+
+                return new IGDBClient(clientId, clientSecret);
             });
 
             return services;

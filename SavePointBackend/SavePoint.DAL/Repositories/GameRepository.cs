@@ -11,6 +11,10 @@ namespace SavePoint.DAL.Repositories
 	{
 		private readonly ApplicationDbContext _context;
 
+		/// <summary>Escapes LIKE wildcards (with \ as the escape character) so user input matches literally.</summary>
+		internal static string EscapeLike(string value) =>
+			value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+
 		public GameRepository(ApplicationDbContext context)
 		{
 			_context = context;
@@ -35,10 +39,12 @@ namespace SavePoint.DAL.Repositories
 			// Text search in name and summary
 			if (!string.IsNullOrWhiteSpace(search))
 			{
-				var term = search.ToLower();
-				// Lower-case both sides: PostgreSQL LIKE is case-sensitive (SQL Server's default collation wasn't).
-				query = query.Where(g => g.Name.ToLower().Contains(term) || 
-									   (g.Summary != null && g.Summary.ToLower().Contains(term)));
+				// lower(column) LIKE '%term%' matches the trigram indexes on lower("Name") and
+				// lower("Summary") (migration AddGameSearchTrigramIndexes). Lower-case both sides:
+				// PostgreSQL LIKE is case-sensitive. % and _ in the term are escaped, so they match literally.
+				var pattern = "%" + EscapeLike(search.Trim().ToLowerInvariant()) + "%";
+				query = query.Where(g => EF.Functions.Like(g.Name.ToLower(), pattern, "\\") ||
+									   (g.Summary != null && EF.Functions.Like(g.Summary.ToLower(), pattern, "\\")));
 			}
 
 			// Rating range filtering

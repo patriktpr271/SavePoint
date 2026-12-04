@@ -55,6 +55,9 @@ namespace SavePoint.Host.Configuration
             // CORS middleware (should be before authentication)
             app.UseCors("AllowFrontend");
 
+            // CSRF: POST/PUT/PATCH/DELETE under /api only from our own origin (or allowed dev origins).
+            app.UseCrossSiteRequestProtection(CorsConfiguration.GetAllowedOrigins(app.Configuration, app.Environment));
+
             // Outside development the built frontend is served from wwwroot by this app.
             if (!app.Environment.IsDevelopment())
             {
@@ -62,10 +65,11 @@ namespace SavePoint.Host.Configuration
                 app.UseStaticFiles();
             }
 
-            app.UseRateLimiter();
-
-            // Authentication & Authorization middleware (order is important!)
+            // Authentication first: the per-user write limit and the output cache need to know who
+            // is signed in (signed-in users never get cached responses).
             app.UseAuthentication();
+            app.UseRateLimiter();
+            app.UseOutputCache();
             app.UseAuthorization();
 
             // Hangfire dashboard (admin only; skipped automatically in the test environment)

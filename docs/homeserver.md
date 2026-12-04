@@ -2,25 +2,25 @@
 
 SavePoint is a public game tracker: anyone can browse, sign up, save games to *Want to play* / *Finished*, make lists and write reviews. On the home server it runs as **one app container** (ASP.NET Core API + the built React frontend) and **one PostgreSQL container** on an internal network.
 
-This file is the hand-back for the homeserver session (briefing section 8), followed by the exact blocks to add on the server.
+This file describes how SavePoint runs on the home server, with the exact blocks used there. The homeserver repo (`~/homeserver`) is the source of truth; this file was last aligned with it on 2026-12-04 (homeserver commit `cb129ac`).
 
 ## Hand-back summary
 
 | # | Item | Value |
 |---|------|-------|
-| 1 | Repository / branch | `git@github.com:patriktpr271/SavePoint.git`, branch `feature/homeserver` (build context: repo root, `Dockerfile`) |
+| 1 | Repository / image | `github.com/patriktpr271/SavePoint`. The server runs the published image `ghcr.io/patriktpr271/savepoint:stable` (public package, linux/amd64), built by the release workflow from a `v*` git tag. A copy of the repo at `~/apps/savepoint` is only used for these docs. |
 | 2 | Login option | **C: the app's own accounts.** Public sign-up, no Authelia in front of the site. Admin area (`/admin`, `/api/admin/*`) and `/hangfire` are reachable only from the home network or VPN (Caddy rule, see below). |
 | 3 | Proposed subdomain | `savepoint.homemig.duckdns.org` (chosen by Patrik) |
 | 4 | Port / listen variable | Container listens on `8080` (`ASPNETCORE_URLS=http://+:8080`), published as **`127.0.0.1:8084`**. Bridge network, not host network (it must join the database's internal network). Check 8084 is free: `ss -tln \| grep 8084`. |
-| 5 | Environment variables | See [Environment variables](#environment-variables). Secrets: `SAVEPOINT_DB_PASSWORD`, `IGDB_CLIENT_ID`, `IGDB_ACCESS_TOKEN`, `SAVEPOINT_ADMIN_PASSWORD`. |
+| 5 | Environment variables | See [Environment variables](#environment-variables). Secrets: `SAVEPOINT_DB_PASSWORD`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`, `SAVEPOINT_ADMIN_PASSWORD`. |
 | 6 | Data folders | `savepoint-data/` (app, `/data`): only the sign-in encryption keys, a few KB. `savepoint-db/` (PostgreSQL): all app data, roughly 100–300 MB after a full IGDB import (~25k games). Back up both; the database with `pg_dump` (see below). |
-| 7 | Extra container | `postgres:17.2-alpine`, `mem_limit: 256m` (about 50 MB idle). App `mem_limit: 640m` (about 100 MB idle, more during imports). |
+| 7 | Extra container | `postgres:17.11-alpine`, `mem_limit: 256m` (about 50 MB idle). App `mem_limit: 640m` (about 100 MB idle, more during imports). |
 | 8 | Health endpoint | `GET /healthz` (no login; checks the database). Image health check: `dotnet SavePoint.Host.dll healthcheck` (built in; the image has no shell). |
 | 9 | Outgoing traffic | App → `api.igdb.com` and `id.twitch.tv` (HTTPS) for the game import. Visitors' browsers load cover images from `images.igdb.com` directly. No access to other services on the server. The database has no internet access. |
 
 What the app already does for the briefing's requirements: non-root, works with `read_only: true` (writes only to `/tmp` and `/data`), configuration only from environment variables, trusts `X-Forwarded-*` only from configured proxies (`App__TrustedProxies`), logs to stdout without secrets, served at the root of its own subdomain.
 
-Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; (account lockout after failed sign-ins is configured but not yet switched on in the login call: security plan, Phase 1); sign-in and sign-up limited to 10 requests per minute per IP (HTTP 429); sign-in cookie is HttpOnly and Secure over HTTPS; the admin area and Hangfire dashboard need the in-app `Admin` role and are blocked by Caddy outside the home network/VPN; no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
+Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; an account locks for 5 minutes after 5 wrong passwords; sign-in and sign-up limited to 10 requests per minute per client, every request to 300 per minute (bursts of 100), signed-in writes to 30 per minute per account, and at most 8 text searches running at once (HTTP 429 beyond that; a client is an IPv4 address or an IPv6 /64); state-changing API requests from other sites (including other `*.duckdns.org` subdomains) are refused (CSRF); sign-in cookie `__Host-SavePoint` is HttpOnly, Secure and SameSite=Lax; per-user limits of 100 lists and 2,000 games per list; the admin area and Hangfire dashboard need the in-app `Admin` role and are blocked by Caddy outside the home network/VPN; no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
 
 ## Environment variables
 
@@ -30,32 +30,35 @@ Names for `~/homeserver/.env.example` (values go only into `~/homeserver/.env`, 
 |---|---|---|---|
 | `SAVEPOINT_DB_PASSWORD` | Password of the `savepoint` PostgreSQL user | `Xk3…long random…` | yes |
 | `IGDB_CLIENT_ID` | Twitch developer app client ID, for the IGDB import | `abc123clientid` | yes |
-| `IGDB_ACCESS_TOKEN` | IGDB/Twitch credential used by the import (config key `IGDB:AccessToken`) | `xyz789token` | yes |
+| `IGDB_CLIENT_SECRET` | Twitch developer app client secret. The IGDB client fetches and renews its own access tokens from it. Config key `IGDB:ClientSecret` (the old key `IGDB:AccessToken` still works and holds the same value) | `xyz789secret` | yes |
 | `SAVEPOINT_ADMIN_USERNAME` | In-app admin username, created on first start | `admin` | no |
 | `SAVEPOINT_ADMIN_EMAIL` | In-app admin email | `admin@example.com` | no |
 | `SAVEPOINT_ADMIN_PASSWORD` | In-app admin password; leave empty for no admin. **Remove it from `.env` and recreate the container once the admin exists**, so it doesn't stay readable via `docker inspect`. | (8+ chars, upper, lower, digit) | yes |
 
-Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `TZ`. Optional: `RateLimit__AuthPerMinute` (default 10), `Hangfire__WorkerCount` (default 2).
+Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `AllowedHosts`, `TZ`.
 
-> The IGDB credentials and an Azure SQL password were committed to this public repo in the past. They were removed from the files, but they are still in git history: **rotate them** (new Twitch client secret / token) before use.
+Optional tuning (defaults in brackets): `RateLimit__AuthPerMinute` (10), `RateLimit__PerIpPerMinute` (300), `RateLimit__PerIpBurst` (100), `RateLimit__WritesPerUserPerMinute` (30), `RateLimit__SearchConcurrency` (8), `Database__MaxPoolSize` (30), `Database__CommandTimeoutSeconds` (60), `OutputCache__SizeLimitMb` (32), `Hangfire__WorkerCount` (2).
+
+> The IGDB credentials and an Azure SQL password were committed to this public repo in the past. They were removed from the files, but they are still in git history: **rotate them** (new Twitch client secret) before use. Done on 2026-12-04.
 
 ## Server changes
 
-### 1. Code
+### 1. Folders
 
 **Debian (bash):**
 ```bash
-git clone -b feature/homeserver https://github.com/patriktpr271/SavePoint.git ~/apps/savepoint
-mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db
+mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db ~/backups/savepoint
 ```
+
+The image comes from GHCR (see [Updating](#7-updating)); no source checkout is needed to run it.
 
 ### 2. `docker-compose.yml` (homeserver repo)
 
 ```yaml
-  # SavePoint (public game tracker). Source: ~/apps/savepoint. See docs/savepoint.md.
+  # SavePoint (public game tracker). Image from GHCR, deployed by scripts/savepoint-update.sh.
   savepoint-db:
     container_name: savepoint-db
-    image: postgres:17.2-alpine
+    image: postgres:17.11-alpine
     restart: unless-stopped
     environment:
       - TZ=Europe/Budapest
@@ -85,8 +88,10 @@ mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db
 
   savepoint:
     container_name: savepoint
-    build: ../apps/savepoint
+    # Approved local tag: the update script retags each tested GHCR image as :local
+    # (the previous one stays as :previous for rollback). Compose never pulls or builds it.
     image: homeserver-savepoint:local
+    pull_policy: never
     restart: unless-stopped
     depends_on:
       savepoint-db:
@@ -113,12 +118,14 @@ mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db
       - ASPNETCORE_URLS=http://+:8080
       - ConnectionStrings__DefaultConnection=Host=savepoint-db;Port=5432;Database=savepoint;Username=savepoint;Password=${SAVEPOINT_DB_PASSWORD}
       - IGDB__ClientId=${IGDB_CLIENT_ID}
-      - IGDB__AccessToken=${IGDB_ACCESS_TOKEN}
+      - IGDB__ClientSecret=${IGDB_CLIENT_SECRET}
       - Admin__UserName=${SAVEPOINT_ADMIN_USERNAME}
       - Admin__Email=${SAVEPOINT_ADMIN_EMAIL}
       - Admin__Password=${SAVEPOINT_ADMIN_PASSWORD}
       # Caddy's requests arrive from this bridge network's gateway: trust X-Forwarded-* from it only.
       - App__TrustedProxies=172.30.84.1
+      # Host names the app answers to (the container health check uses 127.0.0.1).
+      - AllowedHosts=savepoint.homemig.duckdns.org;localhost;127.0.0.1
     volumes:
       - ./savepoint-data:/data
     networks:
@@ -204,14 +211,23 @@ Global options (top of the Caddyfile; merge into an existing `servers` block if 
 }
 ```
 
-No Authelia change is needed: admin access is LAN/VPN-only instead (decision 2026-12-04).
+Admin access is LAN/VPN-only (decision 2026-12-04). On the server, `/hangfire` from the home network additionally goes through Authelia (stricter than required); in the site block, after the `@adminFromOutside` handle:
+
+```
+    @hangfire path /hangfire /hangfire/*
+    handle @hangfire {
+        import authelia
+        reverse_proxy 127.0.0.1:8084
+    }
+```
+
+(The live Caddyfile is the source of truth for the exact form.)
 
 ### 4. Start and check
 
 **Debian (bash):**
 ```bash
 cd ~/homeserver
-docker compose build savepoint
 docker compose up -d savepoint-db savepoint
 docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
 docker compose restart caddy
@@ -228,7 +244,7 @@ Then in a browser **from mobile data (not Wi-Fi)**:
 - `/healthz` gives 404.
 - The browser console shows no `Content-Security-Policy` report lines while clicking through the site. After a week without reports, rename the header to `Content-Security-Policy` to enforce it.
 
-And from home Wi-Fi or the VPN: `/hangfire` and `/admin` work after signing in as admin.
+And from home Wi-Fi or the VPN: `/admin` works after signing in as admin; `/hangfire` first asks for the Authelia login.
 
 Response headers check (**Debian (bash):**): `curl -sI https://savepoint.homemig.duckdns.org | grep -iE 'strict|content-security|x-frame|server'` (no `Server` line expected).
 
@@ -247,22 +263,32 @@ After that, weekly jobs keep the data current.
 - `~/homeserver/savepoint-data/` (sign-in keys; losing them only signs everyone out).
 - The database, as a dump (safer than copying the live folder):
 
-**Debian (bash):**
+The update script takes a dump into `~/backups/savepoint` before every deploy. By hand, **Debian (bash):**
 ```bash
-docker exec savepoint-db pg_dump -U savepoint -d savepoint -Fc > ~/backups/savepoint-$(date +%F).dump
+docker exec savepoint-db pg_dump -U savepoint -d savepoint -Fc > ~/backups/savepoint/savepoint-$(date +%F).dump
 ```
 
 Restore: `docker exec -i savepoint-db pg_restore -U savepoint -d savepoint --clean < file.dump`.
 
 ### 7. Updating
 
-**Debian (bash):**
-```bash
-cd ~/apps/savepoint && git pull
-cd ~/homeserver && docker compose build savepoint && docker compose up -d savepoint
-```
+Releases are automatic once a version is tagged:
 
-Database migrations run automatically on start.
+1. In the SavePoint repo: `git tag v1.0.1` on the commit to release, then `git push origin v1.0.1`. (`v1.0.0` already exists on `57d13c8`; pushing an existing tag starts nothing.)
+2. The release workflow tests, builds and scans the image, then pushes `ghcr.io/patriktpr271/savepoint` as `1.0.1`, `sha-<short sha>` and `stable`.
+3. On the server, `scripts/savepoint-update.sh` (cron, every 5 minutes) sees the new `stable` image and:
+   - takes a `pg_dump` into `~/backups/savepoint` (no backup, no update);
+   - retags the current image as `homeserver-savepoint:previous` and the new one as `:local`;
+   - runs `docker compose up -d savepoint` and waits up to 240 s for Docker health `healthy`;
+   - on failure: switches back to `:previous`, records the image as bad (never retried) and sends a phone alert.
+   Each deploy's backup, version and outcome go to `~/homeserver/savepoint-deploy/update.txt`.
+
+Rules this puts on the app:
+- The image must keep its `HEALTHCHECK` (an image without one counts as failed).
+- Migrations run on start, and a rollback restores only the app, not the database: **migrations must stay backward compatible** (additive: new tables/columns/indexes, no drops or renames in the same release).
+- A deploy restarts the container, which stops a running import (the next run skips games already imported).
+
+Status 2026-12-04: the release workflow doesn't exist yet (planned with the .NET 10 upgrade, security plan Phase 2), so the script currently logs "pull failed" and changes nothing.
 
 ## Running it locally the same way
 

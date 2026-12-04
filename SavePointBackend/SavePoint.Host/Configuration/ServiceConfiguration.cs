@@ -24,10 +24,10 @@ namespace SavePoint.Host.Configuration
             services.AddDatabaseServices(configuration);
 
             // Identity and Authentication
-            services.AddIdentityServices();
+            services.AddIdentityServices(environment);
 
             // CORS configuration
-            services.AddCorsConfiguration(configuration);
+            services.AddCorsConfiguration(configuration, environment);
 
             // AutoMapper profiles
             services.AddMappingProfiles();

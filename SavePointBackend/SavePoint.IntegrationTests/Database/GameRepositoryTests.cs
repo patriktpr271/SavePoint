@@ -88,6 +88,28 @@ namespace SavePoint.IntegrationTests.Database
         }
 
         [Fact]
+        public async Task GetGames_Search_IsCaseInsensitive_AndTreatsWildcardsLiterally()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+
+            var marker = Guid.NewGuid().ToString("N")[..8];
+            context.Games.AddRange(
+                new Game { Id = Guid.NewGuid(), Name = $"Zq{marker} 100% Edition", ExternalId = 99001, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow },
+                new Game { Id = Guid.NewGuid(), Name = $"Zq{marker} 1000 Edition", ExternalId = 99002, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+            await context.SaveChangesAsync();
+
+            var caseInsensitive = await repository.GetGames(search: $"zQ{marker.ToUpperInvariant()}");
+            var literalPercent = await repository.GetGames(search: $"{marker} 100%");
+            var literalUnderscore = await repository.GetGames(search: $"{marker} 1_00");
+
+            caseInsensitive.Items.Should().HaveCount(2);
+            literalPercent.Items.Should().ContainSingle(g => g.Name.Contains("100%"));
+            literalUnderscore.Items.Should().BeEmpty();
+        }
+
+        [Fact]
         public async Task GetGames_WithSorting_ReturnsSortedResults()
         {
             // Arrange

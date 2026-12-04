@@ -14,6 +14,10 @@ namespace SavePoint.BusinessLogic.Services
 		private readonly IGameRepository _gameRepository;
 		private readonly IMapper _mapper;
 
+		// Per-user quotas: keep one account from filling the database.
+		public const int MaxListsPerUser = 100;
+		public const int MaxGamesPerList = 2000;
+
 		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository, IMapper mapper)
 		{
 			_userListRepository = userListRepository;
@@ -118,6 +122,9 @@ namespace SavePoint.BusinessLogic.Services
 
 		public async Task<UserListDto> CreateListAsync(CreateUserListDto dto, string userId)
 		{
+			if (await _userListRepository.CountUserListsAsync(userId) >= MaxListsPerUser)
+				throw new BusinessException($"You can have at most {MaxListsPerUser} lists.", "LIST_LIMIT", System.Net.HttpStatusCode.BadRequest);
+
 			var userList = _mapper.Map<UserList>(dto);
 			userList.Id = Guid.NewGuid();
 			userList.UserId = userId;
@@ -189,6 +196,7 @@ namespace SavePoint.BusinessLogic.Services
 			if (await _userListRepository.IsGameInListAsync(listId, gameId))
 				throw new ConflictException("Game is already in this list");
 
+			await EnsureRoomInListAsync(listId);
 			await _userListRepository.AddGameToListAsync(listId, gameId);
 		}
 
@@ -204,9 +212,23 @@ namespace SavePoint.BusinessLogic.Services
 			await _userListRepository.RemoveGameFromListAsync(listId, gameId);
 		}
 
-		public async Task<bool> IsGameInListAsync(Guid listId, Guid gameId)
+		public async Task<bool> IsGameInListAsync(Guid listId, Guid gameId, string? currentUserId = null)
 		{
+			// Private lists: only the owner may see what's in them.
+			var userList = await _userListRepository.GetByIdAsync(listId);
+			if (userList == null)
+				throw new NotFoundException("List", listId);
+
+			if (!userList.IsPublic && userList.UserId != currentUserId)
+				throw new ForbiddenException("access", "private list");
+
 			return await _userListRepository.IsGameInListAsync(listId, gameId);
+		}
+
+		private async Task EnsureRoomInListAsync(Guid listId)
+		{
+			if (await _userListRepository.CountListItemsAsync(listId) >= MaxGamesPerList)
+				throw new BusinessException($"A list can hold at most {MaxGamesPerList} games.", "LIST_FULL", System.Net.HttpStatusCode.BadRequest);
 		}
 
 		public async Task VoteOnListAsync(Guid listId, bool isUpvote, string userId)
@@ -339,14 +361,18 @@ namespace SavePoint.BusinessLogic.Services
 			if (wantToPlayList == null || finishedList == null)
 				return false;
 
+			// Check room in Finished first, so a full list doesn't lose the game from Want to Play.
+			var addToFinished = !await _userListRepository.IsGameInListAsync(finishedList.Id, gameId);
+			if (addToFinished)
+				await EnsureRoomInListAsync(finishedList.Id);
+
 			// Remove from Want to Play list if it exists there
 			if (await _userListRepository.IsGameInListAsync(wantToPlayList.Id, gameId))
 			{
 				await _userListRepository.RemoveGameFromListAsync(wantToPlayList.Id, gameId);
 			}
 
-			// Add to Finished list if not already there
-			if (!await _userListRepository.IsGameInListAsync(finishedList.Id, gameId))
+			if (addToFinished)
 			{
 				await _userListRepository.AddGameToListAsync(finishedList.Id, gameId);
 			}

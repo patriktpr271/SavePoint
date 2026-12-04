@@ -142,7 +142,8 @@ namespace SavePoint.Host.Controllers
 		[HttpGet("{id:guid}/games/{gameId:guid}/check")]
 		public async Task<IActionResult> CheckGameInList(Guid id, Guid gameId)
 		{
-			var isInList = await _userListService.IsGameInListAsync(id, gameId);
+			var currentUserId = await GetCurrentUserIdOrNullAsync();
+			var isInList = await _userListService.IsGameInListAsync(id, gameId, currentUserId);
 			return Ok(new { isInList });
 		}
 

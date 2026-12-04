@@ -1,10 +1,13 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using SavePoint.Host.Configuration;
 using SavePoint.BusinessLogic.Services.Interfaces;
 
 namespace SavePoint.Host.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
+    [OutputCache(PolicyName = OutputCachePolicies.Lookups)]
     public class LookupController : ControllerBase
     {
         private readonly ILookupService _lookupService;

@@ -13,6 +13,22 @@ namespace SavePoint.Host.Configuration
     public static class HostingConfiguration
     {
         public const string AuthRateLimitPolicy = "auth";
+        public const string SearchRateLimitPolicy = "search";
+
+        /// <summary>Rate-limit partition for a client: its IPv4 address, or its IPv6 /64 network.</summary>
+        public static string ClientKey(HttpContext http)
+        {
+            var ip = http.Connection.RemoteIpAddress;
+            if (ip == null) return "unknown";
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                var bytes = ip.GetAddressBytes();
+                Array.Clear(bytes, 8, 8);
+                return new IPAddress(bytes) + "/64";
+            }
+            return ip.ToString();
+        }
 
         public static IServiceCollection AddHostingServices(this IServiceCollection services, IConfiguration configuration)
         {
@@ -48,26 +64,92 @@ namespace SavePoint.Host.Configuration
 
             services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>("database");
 
-            // Public sign-up: slow down password guessing and account spam, per client IP.
-            var perMinute = configuration.GetValue("RateLimit:AuthPerMinute", 10);
+            // Rate limits, all per client (IPv4 address, or IPv6 /64: one home gets a whole /64).
+            // Caddy limits too; these are the fallback and the per-user write limit.
+            // Values are read when the limiter is built (first request), not at registration, so
+            // configuration added later (e.g. by a test host) is respected.
             services.AddRateLimiter(options =>
             {
+                var authPerMinute = configuration.GetValue("RateLimit:AuthPerMinute", 10);
+                var perIpPerMinute = configuration.GetValue("RateLimit:PerIpPerMinute", 300);
+                var perIpBurst = configuration.GetValue("RateLimit:PerIpBurst", 100);
+                var writesPerUserPerMinute = configuration.GetValue("RateLimit:WritesPerUserPerMinute", 30);
+                var searchConcurrency = configuration.GetValue("RateLimit:SearchConcurrency", 8);
+
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.AddPolicy(AuthRateLimitPolicy, http =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        _ => new FixedWindowRateLimiterOptions
+
+                // Every request: token bucket per client (bursts for page loads, steady rate after).
+                var perIp = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                    http.Request.Path.StartsWithSegments("/healthz")
+                        ? RateLimitPartition.GetNoLimiter("healthz")
+                        : RateLimitPartition.GetTokenBucketLimiter(ClientKey(http), _ => new TokenBucketRateLimiterOptions
                         {
-                            PermitLimit = perMinute,
-                            Window = TimeSpan.FromMinutes(1),
+                            TokenLimit = perIpBurst,
+                            TokensPerPeriod = Math.Max(1, perIpPerMinute / 6),
+                            ReplenishmentPeriod = TimeSpan.FromSeconds(10),
                             QueueLimit = 0,
+                            AutoReplenishment = true,
                         }));
+
+                // Signed-in writes (reviews, lists, votes): per account, whatever IP it comes from.
+                var writesPerUser = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+                {
+                    var userId = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                    var isWrite = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method)
+                        && !HttpMethods.IsOptions(http.Request.Method);
+                    if (userId == null || !isWrite || !http.Request.Path.StartsWithSegments("/api"))
+                        return RateLimitPartition.GetNoLimiter("none");
+
+                    return RateLimitPartition.GetFixedWindowLimiter("user:" + userId, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = writesPerUserPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    });
+                });
+
+                options.GlobalLimiter = PartitionedRateLimiter.CreateChained(perIp, writesPerUser);
+
+                // Sign-in and sign-up: slow down password guessing and account spam.
+                options.AddPolicy(AuthRateLimitPolicy, http =>
+                    RateLimitPartition.GetFixedWindowLimiter(ClientKey(http), _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = authPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
+                // Game search with a text term is the most expensive query: cap how many run at once
+                // (for everyone together); a few more wait briefly, the rest get 429.
+                options.AddPolicy(SearchRateLimitPolicy, http =>
+                    string.IsNullOrWhiteSpace(http.Request.Query["search"])
+                        ? RateLimitPartition.GetNoLimiter("no-search")
+                        : RateLimitPartition.GetConcurrencyLimiter("search", _ => new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = searchConcurrency,
+                            QueueLimit = searchConcurrency * 2,
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        }));
+
                 options.OnRejected = async (context, token) =>
                 {
+                    if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    {
+                        context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+                    }
                     context.HttpContext.Response.ContentType = "application/json";
                     await context.HttpContext.Response.WriteAsync(
-                        "{\"message\":\"Too many attempts. Wait a minute, then try again.\"}", token);
+                        "{\"message\":\"Too many requests. Wait a minute, then try again.\"}", token);
                 };
+            });
+
+            // Cache for anonymous GETs of public data (see OutputCachePolicies). Small: the
+            // container has 640 MB in total.
+            services.AddOutputCache(options =>
+            {
+                options.SizeLimit = configuration.GetValue("OutputCache:SizeLimitMb", 32L) * 1024 * 1024;
+                options.AddPolicy(OutputCachePolicies.Lookups, b => b.Expire(TimeSpan.FromHours(1)));
+                options.AddPolicy(OutputCachePolicies.Games, b => b.Expire(TimeSpan.FromMinutes(1)));
             });
 
             return services;
@@ -93,5 +175,17 @@ namespace SavePoint.Host.Configuration
                 return 1;
             }
         }
+    }
+
+    /// <summary>
+    /// Output-cache policy names. The default policy only caches anonymous GET/HEAD 200 responses
+    /// that don't set cookies, and varies by the full query string.
+    /// </summary>
+    public static class OutputCachePolicies
+    {
+        /// <summary>Genres, platforms, companies: change only when an import runs.</summary>
+        public const string Lookups = "lookups";
+        /// <summary>Game lists, popular games, game details (short: details include the average user rating).</summary>
+        public const string Games = "games";
     }
 }

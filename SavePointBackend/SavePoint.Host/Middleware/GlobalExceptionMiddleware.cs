@@ -80,7 +80,8 @@ namespace SavePoint.Host.Middleware
 
                 ArgumentException argEx => new ApiErrorResponse
                 {
-                    Message = argEx.Message,
+                    // Framework/library messages can describe internals: only show them in development.
+                    Message = _environment.IsDevelopment() ? argEx.Message : "The request is invalid.",
                     ErrorCode = "INVALID_ARGUMENT",
                     StatusCode = (int)HttpStatusCode.BadRequest,
                     TraceId = traceId,

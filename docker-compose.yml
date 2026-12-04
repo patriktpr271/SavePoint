@@ -10,7 +10,7 @@ name: savepoint
 
 services:
   db:
-    image: postgres:17.2-alpine
+    image: postgres:17.11-alpine
     container_name: savepoint-db
     restart: unless-stopped
     environment:
@@ -68,12 +68,14 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=savepoint;Username=savepoint;Password=${SAVEPOINT_DB_PASSWORD}
       IGDB__ClientId: ${IGDB_CLIENT_ID:-}
-      IGDB__AccessToken: ${IGDB_ACCESS_TOKEN:-}
+      IGDB__ClientSecret: ${IGDB_CLIENT_SECRET:-}
       Admin__UserName: ${SAVEPOINT_ADMIN_USERNAME:-admin}
       Admin__Email: ${SAVEPOINT_ADMIN_EMAIL:-}
       Admin__Password: ${SAVEPOINT_ADMIN_PASSWORD:-}
       # Requests from the host (Caddy, or your browser locally) arrive from this network's gateway.
       App__TrustedProxies: 172.30.84.1
+      # Host names the app answers to (the container health check uses 127.0.0.1).
+      AllowedHosts: localhost;127.0.0.1
     volumes:
       - ./savepoint-data:/data
     networks:

@@ -17,7 +17,7 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		// Game management in lists
 		Task AddGameToListAsync(Guid listId, Guid gameId, string userId);
 		Task RemoveGameFromListAsync(Guid listId, Guid gameId, string userId);
-		Task<bool> IsGameInListAsync(Guid listId, Guid gameId);
+		Task<bool> IsGameInListAsync(Guid listId, Guid gameId, string? currentUserId = null);
 
 		// Voting
 		Task VoteOnListAsync(Guid listId, bool isUpvote, string userId);

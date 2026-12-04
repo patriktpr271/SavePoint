@@ -6,7 +6,7 @@ namespace SavePoint.Host.Configuration
 {
     public static class IdentityConfiguration
     {
-        public static IServiceCollection AddIdentityServices(this IServiceCollection services)
+        public static IServiceCollection AddIdentityServices(this IServiceCollection services, IHostEnvironment environment)
         {
             // Configure Identity - simplified without 2FA
             services.AddIdentity<ApplicationUser, IdentityRole>(options =>
@@ -47,7 +47,19 @@ namespace SavePoint.Host.Configuration
             {
                 // Cookie settings
                 options.Cookie.HttpOnly = true;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                // Development and the test host run over plain HTTP. Everywhere else the cookie is
+                // HTTPS-only, and the __Host- prefix makes browsers refuse it if it isn't Secure,
+                // has a Domain, or isn't on "/", so no other *.duckdns.org site can set or overwrite it.
+                if (environment.IsDevelopment() || environment.IsEnvironment("Test"))
+                {
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                }
+                else
+                {
+                    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                    options.Cookie.Name = "__Host-SavePoint";
+                    options.Cookie.Path = "/";
+                }
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 options.ExpireTimeSpan = TimeSpan.FromDays(7);
                 options.SlidingExpiration = true;

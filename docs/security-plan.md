@@ -211,17 +211,18 @@ systemctl is-enabled unattended-upgrades      # expect: enabled
 
 On the router: port forwards only 80 and 443 to the server (plus the WireGuard UDP port if you use WireGuard; none for Tailscale), **no** forward for SSH or any other service, UPnP off, router admin page not reachable from the internet. From mobile data, `nmap -Pn --top-ports 100 homemig.duckdns.org` (or an online port scanner) should show only 80/443 open.
 
-### Phase 1: app fixes (one PR, with tests)
+### Phase 1: app fixes (done 2026-12-04, on `feature/homeserver`, not yet released)
 
-1. `lockoutOnFailure: true` on login (F6); fix the docs claim.
-2. Delete the legacy admin endpoints in `AuthController` and the duplicate `UserController.register`; point the frontend at `AdminController` only (F7, F8).
-3. Make `CheckGameInList` respect private lists (F14).
-4. Production CORS: no policy, or only the real origin (F15). `AllowedHosts` from config (F16). Generic message for `ArgumentException` in Production (F17).
-5. Cookie: `SecurePolicy.Always`, `__Host-` name (F11). Antiforgery header for POST/PUT/DELETE (F12).
-6. Global + per-user rate limits, IPv6 `/64` partitioning (F19, F23).
-7. Search limits, `pg_trgm` indexes (migration), concurrency limiter (F20).
-8. Output caching for public GETs (F21).
-9. Kestrel/Npgsql limits (F22). Per-user quotas (F23).
+1. Login locks the account for 5 minutes after 5 wrong passwords; suspended accounts get their own message (F6).
+2. Legacy admin endpoints in `AuthController` and `UserController.register` deleted; the frontend already used `AdminController` only (F7, F8).
+3. `GET /api/List/{id}/games/{gameId}/check` respects private lists (F14).
+4. CORS: no extra origins in production (`Cors:AllowedOrigins` if ever needed; Vite origins in development only) (F15). `AllowedHosts` set by compose (F16). Generic message for `ArgumentException` outside development (F17).
+5. Cookie: `__Host-SavePoint`, always Secure outside development/tests (F11). **Deploying this signs everyone out once** (new cookie name). CSRF: instead of an antiforgery token, the server refuses POST/PUT/PATCH/DELETE under `/api` whose `Origin` isn't the app's own, or whose `Sec-Fetch-Site` is `same-site`/`cross-site` (no frontend change needed) (F12).
+6. Rate limits: per client (IPv4 or IPv6 /64) token bucket 300/min with bursts of 100; 30 writes/min per signed-in account; sign-in/sign-up 10/min; `/healthz` exempt (F19, F23).
+7. Search: term ≤ 100 chars, ≤ 20 values per filter, page ≤ 1000, wildcards escaped; at most 8 text searches at once (queue 16); `pg_trgm` GIN indexes on `lower(Name)` and `lower(Summary)` (migration `AddGameSearchTrigramIndexes`, additive) (F20).
+8. Output cache (32 MB) for anonymous GETs: lookups 1 h, games 1 min (F21).
+9. Kestrel: 1 MB bodies, 15 s header timeout, 500 connections. Npgsql: pool 30, 15 s connect timeout, 60 s command timeout, 3 retries instead of 10. Quotas: 100 lists per user, 2,000 games per list (F22, F23).
+10. Also: `IGDB:ClientSecret` (old `IGDB:AccessToken` still read); CI's two 429 test failures fixed (test host has its own high limits).
 
 ### Phase 2: platform upgrade
 
