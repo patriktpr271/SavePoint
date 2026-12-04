@@ -9,7 +9,7 @@ This file is the hand-back for the homeserver session (briefing section 8), foll
 | # | Item | Value |
 |---|------|-------|
 | 1 | Repository / branch | `git@github.com:patriktpr271/SavePoint.git`, branch `feature/homeserver` (build context: repo root, `Dockerfile`) |
-| 2 | Login option | **C: the app's own accounts.** Public sign-up, no Authelia in front of the site. Optional: Authelia (role `admin`) in front of `/hangfire` only, see below. |
+| 2 | Login option | **C: the app's own accounts.** Public sign-up, no Authelia in front of the site. Admin area (`/admin`, `/api/admin/*`) and `/hangfire` are reachable only from the home network or VPN (Caddy rule, see below). |
 | 3 | Proposed subdomain | `savepoint.homemig.duckdns.org` (chosen by Patrik) |
 | 4 | Port / listen variable | Container listens on `8080` (`ASPNETCORE_URLS=http://+:8080`), published as **`127.0.0.1:8084`**. Bridge network, not host network (it must join the database's internal network). Check 8084 is free: `ss -tln \| grep 8084`. |
 | 5 | Environment variables | See [Environment variables](#environment-variables). Secrets: `SAVEPOINT_DB_PASSWORD`, `IGDB_CLIENT_ID`, `IGDB_ACCESS_TOKEN`, `SAVEPOINT_ADMIN_PASSWORD`. |
@@ -20,7 +20,7 @@ This file is the hand-back for the homeserver session (briefing section 8), foll
 
 What the app already does for the briefing's requirements: non-root, works with `read_only: true` (writes only to `/tmp` and `/data`), configuration only from environment variables, trusts `X-Forwarded-*` only from configured proxies (`App__TrustedProxies`), logs to stdout without secrets, served at the root of its own subdomain.
 
-Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; lockout after 5 failed sign-ins (5 minutes); sign-in and sign-up limited to 10 requests per minute per IP (HTTP 429); sign-in cookie is HttpOnly and Secure over HTTPS; the Hangfire dashboard needs the in-app `Admin` role; no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
+Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; (account lockout after failed sign-ins is configured but not yet switched on in the login call: security plan, Phase 1); sign-in and sign-up limited to 10 requests per minute per IP (HTTP 429); sign-in cookie is HttpOnly and Secure over HTTPS; the admin area and Hangfire dashboard need the in-app `Admin` role and are blocked by Caddy outside the home network/VPN; no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
 
 ## Environment variables
 
@@ -33,7 +33,7 @@ Names for `~/homeserver/.env.example` (values go only into `~/homeserver/.env`, 
 | `IGDB_ACCESS_TOKEN` | IGDB/Twitch credential used by the import (config key `IGDB:AccessToken`) | `xyz789token` | yes |
 | `SAVEPOINT_ADMIN_USERNAME` | In-app admin username, created on first start | `admin` | no |
 | `SAVEPOINT_ADMIN_EMAIL` | In-app admin email | `admin@example.com` | no |
-| `SAVEPOINT_ADMIN_PASSWORD` | In-app admin password; leave empty for no admin | (8+ chars, upper, lower, digit) | yes |
+| `SAVEPOINT_ADMIN_PASSWORD` | In-app admin password; leave empty for no admin. **Remove it from `.env` and recreate the container once the admin exists**, so it doesn't stay readable via `docker inspect`. | (8+ chars, upper, lower, digit) | yes |
 
 Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `TZ`. Optional: `RateLimit__AuthPerMinute` (default 10), `Hangfire__WorkerCount` (default 2).
 
@@ -67,6 +67,16 @@ mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db
     networks:
       - savepoint-db
     mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+    # The entrypoint starts as root, fixes data-folder ownership, then drops to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U savepoint -d savepoint"]
       interval: 10s
@@ -86,6 +96,14 @@ mkdir -p ~/homeserver/savepoint-data ~/homeserver/savepoint-db
     tmpfs:
       - /tmp
     mem_limit: 640m
+    cpus: 1.5
+    pids_limit: 200
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     # Bridge network (it must reach the internal DB network); published on 127.0.0.1 only,
     # so the only way in from outside is Caddy.
     ports:
@@ -126,40 +144,67 @@ Before adding, check the subnet isn't used by another network (**Debian (bash):*
 
 ### 3. `caddy/Caddyfile`
 
-```
-# SavePoint: public game tracker with its own accounts (option C).
-savepoint.homemig.duckdns.org {
-    header Strict-Transport-Security "max-age=31536000"
-    reverse_proxy 127.0.0.1:8084
-}
-```
+**Check first: Caddy must see visitors' real IPs.** The admin rule below lets in private addresses only. That is safe only if Caddy runs with `network_mode: host` (which `reverse_proxy 127.0.0.1:8084` already implies). If Caddy ran on a Docker bridge network with published ports, every visitor would arrive from the bridge gateway (a private address) and the admin pages would be open to everyone. **Debian (bash):** `docker inspect caddy --format '{{.HostConfig.NetworkMode}}'` must print `host`.
 
-Optional, recommended: put Authelia in front of the job dashboard only (the app already requires its own `Admin` role there):
+Site block (replaces the old one):
 
 ```
+# SavePoint: public game tracker with its own accounts.
 savepoint.homemig.duckdns.org {
-    header Strict-Transport-Security "max-age=31536000"
-    @hangfire path /hangfire /hangfire/*
-    route @hangfire {
-        import authelia
+    # API bodies are tiny; refuse large uploads.
+    request_body {
+        max_size 1MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        # Report-only for now: violations show in the browser console, nothing is blocked.
+        # The sha256 is the theme script in index.html; update it if that script changes.
+        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-1y+B+SDMdQ742MUzUaRudpT4T7DrvLz1bDll9mv6vbI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.igdb.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        -Server
+    }
+
+    # The container health check calls /healthz from inside; the internet doesn't need it.
+    @healthz path /healthz
+    handle @healthz {
+        respond 404
+    }
+
+    # Admin area, admin API and job dashboard: home network and VPN only
+    # (private ranges, plus 100.64.0.0/10 for Tailscale). The app still requires the Admin role.
+    # The /api/auth/* admin paths are old endpoints, to be deleted in the app (security plan, Phase 1).
+    @adminFromOutside {
+        path /admin /admin/* /api/admin/* /hangfire /hangfire/* /api/auth/assign-role /api/auth/remove-role /api/auth/make-admin/* /api/auth/remove-admin/* /api/auth/users /api/auth/roles
+        not remote_ip private_ranges 100.64.0.0/10
+    }
+    handle @adminFromOutside {
+        respond "Not available from outside the home network." 403
+    }
+
+    handle {
         reverse_proxy 127.0.0.1:8084
     }
-    reverse_proxy 127.0.0.1:8084
 }
 ```
 
-with this rule in `authelia/config/configuration.yml`:
+Global options (top of the Caddyfile; merge into an existing `servers` block if there is one). Against slow-header attacks that hold connections open. Body and write timeouts are left alone on purpose: they would break large Nextcloud uploads and Jellyfin streams on the same Caddy.
 
-```yaml
-    - domain: 'savepoint.homemig.duckdns.org'
-      resources:
-        - '^/hangfire([/?].*)?$'
-      policy: 'two_factor'
-      subject:
-        - 'group:admin'
+```
+{
+    servers {
+        timeouts {
+            read_header 10s
+            idle 2m
+        }
+    }
+}
 ```
 
-Without the optional block, no Authelia change is needed.
+No Authelia change is needed: admin access is LAN/VPN-only instead (decision 2026-12-04).
 
 ### 4. Start and check
 
@@ -168,18 +213,28 @@ Without the optional block, no Authelia change is needed.
 cd ~/homeserver
 docker compose build savepoint
 docker compose up -d savepoint-db savepoint
+docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
 docker compose restart caddy
 docker compose ps savepoint savepoint-db
 curl -fsS http://127.0.0.1:8084/healthz        # prints "Healthy"
 ss -tln | grep 8084                            # must show 127.0.0.1:8084
 docker logs --tail 50 savepoint
+docker logs --tail 20 savepoint-db             # no permission errors after cap_drop
 ```
 
-Then in a browser, also from mobile data: `https://savepoint.homemig.duckdns.org` shows SavePoint (no Authelia page), sign-up works, and `/hangfire` asks for a login.
+Then in a browser **from mobile data (not Wi-Fi)**:
+- `https://savepoint.homemig.duckdns.org` shows SavePoint, sign-up works.
+- `/hangfire`, `/admin` and `/api/admin/overview` show "Not available from outside the home network." (403).
+- `/healthz` gives 404.
+- The browser console shows no `Content-Security-Policy` report lines while clicking through the site. After a week without reports, rename the header to `Content-Security-Policy` to enforce it.
+
+And from home Wi-Fi or the VPN: `/hangfire` and `/admin` work after signing in as admin.
+
+Response headers check (**Debian (bash):**): `curl -sI https://savepoint.homemig.duckdns.org | grep -iE 'strict|content-security|x-frame|server'` (no `Server` line expected).
 
 ### 5. First import
 
-The database starts empty. Sign in as the admin, open `https://savepoint.homemig.duckdns.org/hangfire` → *Recurring jobs*, and trigger in this order (each once):
+The database starts empty. From the home network or VPN, sign in as the admin, open `https://savepoint.homemig.duckdns.org/hangfire` → *Recurring jobs*, and trigger in this order (each once):
 
 1. `manual-full-base-data-sync`: genres, platforms, companies.
 2. `biannual-full-sync`: all games (a few hours for ~25k games; IGDB rate limits apply).
