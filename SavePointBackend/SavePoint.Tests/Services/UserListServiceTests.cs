@@ -1,4 +1,3 @@
-using AutoMapper;
 using FluentAssertions;
 using Moq;
 using SavePoint.BusinessLogic.Services;
@@ -14,12 +13,11 @@ namespace SavePoint.Tests.Services
     {
         private readonly Mock<IUserListRepository> _lists = new();
         private readonly Mock<IGameRepository> _games = new();
-        private readonly Mock<IMapper> _mapper = new();
         private readonly UserListService _service;
 
         public UserListServiceTests()
         {
-            _service = new UserListService(_lists.Object, _games.Object, _mapper.Object);
+            _service = new UserListService(_lists.Object, _games.Object);
         }
 
         private UserList GivenList(bool isPublic, string owner = "owner")

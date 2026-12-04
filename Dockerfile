@@ -15,7 +15,7 @@ COPY SavePointFrontend/ ./
 RUN npm run build
 
 # ---- 2. Backend ----------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS backend
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 # Restore first (cached layer), then copy the rest.
 COPY SavePointBackend/SavePoint.Common/SavePoint.Common.csproj SavePoint.Common/
@@ -30,7 +30,7 @@ RUN dotnet publish SavePoint.Host/SavePoint.Host.csproj -c Release -o /app --no-
 
 # ---- 3. Runtime ----------------------------------------------------------------------------
 # Chiseled: no shell, no package manager, non-root by default.
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS runtime
 WORKDIR /app
 COPY --from=backend /app ./
 COPY --from=frontend /src/dist ./wwwroot

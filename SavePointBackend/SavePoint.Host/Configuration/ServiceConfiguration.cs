@@ -29,8 +29,6 @@ namespace SavePoint.Host.Configuration
             // CORS configuration
             services.AddCorsConfiguration(configuration, environment);
 
-            // AutoMapper profiles
-            services.AddMappingProfiles();
 
             // Repository layer
             services.AddRepositories();

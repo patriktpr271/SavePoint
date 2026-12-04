@@ -56,10 +56,16 @@ namespace SavePoint.IntegrationTests.Fixtures
 
             builder.ConfigureServices(services =>
             {
-                var descriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>));
-                if (descriptor != null)
+                // Remove the app's PostgreSQL registration. Since EF Core 9 the provider setup lives in
+                // IDbContextOptionsConfiguration<T> as well as DbContextOptions<T>; both must go, or
+                // two providers end up registered.
+                var dbDescriptors = services
+                    .Where(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>) ||
+                                d.ServiceType == typeof(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<ApplicationDbContext>))
+                    .ToList();
+                foreach (var dbDescriptor in dbDescriptors)
                 {
-                    services.Remove(descriptor);
+                    services.Remove(dbDescriptor);
                 }
 
                 var hangfireServices = services

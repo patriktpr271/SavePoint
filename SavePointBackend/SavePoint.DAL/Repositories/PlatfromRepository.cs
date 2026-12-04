@@ -32,7 +32,7 @@ namespace SavePoint.DAL.Repositories
 			//get all external ids from the input list 
 			var externalIds = platforms
 				.Where(p => p.ExternalId.HasValue)
-				.Select(p => p.ExternalId.Value)
+				.Select(p => p.ExternalId!.Value)
 				.ToList();
 
 			//fetch existing platforms from the database

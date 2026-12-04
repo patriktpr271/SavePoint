@@ -1,4 +1,4 @@
-using AutoMapper;
+using SavePoint.BusinessLogic.Mappings;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Reviews;
 using SavePoint.Common.Exceptions;
@@ -11,19 +11,17 @@ namespace SavePoint.BusinessLogic.Services
     {
         private readonly IReviewRepository _reviewRepository;
         private readonly IGameRepository _gameRepository;
-        private readonly IMapper _mapper;
 
-        public ReviewService(IReviewRepository reviewRepository, IGameRepository gameRepository, IMapper mapper)
+        public ReviewService(IReviewRepository reviewRepository, IGameRepository gameRepository)
         {
             _reviewRepository = reviewRepository;
             _gameRepository = gameRepository;
-            _mapper = mapper;
         }
 
         public async Task<IEnumerable<ReviewDto>> GetAllAsync()
         {
             var reviews = await _reviewRepository.GetAllAsync();
-            return _mapper.Map<IEnumerable<ReviewDto>>(reviews);
+            return reviews.ToDtos();
         }
 
         public async Task<ReviewDto> GetByIdAsync(Guid id)
@@ -32,25 +30,25 @@ namespace SavePoint.BusinessLogic.Services
             if (review == null)
                 throw new NotFoundException("Review", id);
             
-            return _mapper.Map<ReviewDto>(review);
+            return review.ToDto();
         }
 
         public async Task<IEnumerable<ReviewDto>> GetByGameIdAsync(Guid gameId)
         {
             var reviews = await _reviewRepository.GetByGameIdAsync(gameId);
-            return _mapper.Map<IEnumerable<ReviewDto>>(reviews);
+            return reviews.ToDtos();
         }
 
         public async Task<IEnumerable<ReviewDto>> GetByUserIdAsync(string userId)
         {
             var reviews = await _reviewRepository.GetByUserIdAsync(userId);
-            return _mapper.Map<IEnumerable<ReviewDto>>(reviews);
+            return reviews.ToDtos();
         }
 
         public async Task<ReviewDto?> GetUserReviewForGameAsync(string userId, Guid gameId)
         {
             var review = await _reviewRepository.GetUserReviewForGameAsync(userId, gameId);
-            return review != null ? _mapper.Map<ReviewDto>(review) : null;
+            return review != null ? review.ToDto() : null;
         }
 
         public async Task<ReviewDto> CreateAsync(CreateReviewDto createDto, string userId)
@@ -80,7 +78,7 @@ namespace SavePoint.BusinessLogic.Services
             
             // Reload with includes for mapping
             var reviewWithIncludes = await _reviewRepository.GetByIdAsync(createdReview.Id);
-            return _mapper.Map<ReviewDto>(reviewWithIncludes);
+            return (reviewWithIncludes ?? throw new NotFoundException("Review", createdReview.Id)).ToDto();
         }
 
         public async Task<ReviewDto> UpdateAsync(Guid id, UpdateReviewDto updateDto, string userId)
@@ -101,7 +99,7 @@ namespace SavePoint.BusinessLogic.Services
             
             // Reload with includes for mapping
             var reviewWithIncludes = await _reviewRepository.GetByIdAsync(updatedReview.Id);
-            return _mapper.Map<ReviewDto>(reviewWithIncludes);
+            return (reviewWithIncludes ?? throw new NotFoundException("Review", updatedReview.Id)).ToDto();
         }
 
         public async Task DeleteAsync(Guid id, string userId)
@@ -142,7 +140,7 @@ namespace SavePoint.BusinessLogic.Services
         public async Task<(IEnumerable<ReviewDto> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null)
         {
             var (reviews, totalCount) = await _reviewRepository.GetPagedAsync(pageNumber, pageSize, gameId, userId);
-            var reviewDtos = _mapper.Map<IEnumerable<ReviewDto>>(reviews);
+            var reviewDtos = reviews.ToDtos();
             return (reviewDtos, totalCount);
         }
     }

@@ -1,5 +1,4 @@
 using Moq;
-using AutoMapper;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
 using SavePoint.BusinessLogic.Services;
@@ -12,7 +11,6 @@ namespace SavePoint.Tests.Services
     public class UserServiceTests
     {
         private readonly Mock<UserManager<ApplicationUser>> _mockUserManager;
-        private readonly Mock<IMapper> _mockMapper;
         private readonly Mock<IUserListService> _mockUserListService;
         private readonly UserService _userService;
 
@@ -23,9 +21,8 @@ namespace SavePoint.Tests.Services
             _mockUserManager = new Mock<UserManager<ApplicationUser>>(
                 store.Object, 
                 null!, null!, null!, null!, null!, null!, null!, null!);
-            _mockMapper = new Mock<IMapper>();
             _mockUserListService = new Mock<IUserListService>();
-            _userService = new UserService(_mockUserManager.Object, _mockMapper.Object, _mockUserListService.Object);
+            _userService = new UserService(_mockUserManager.Object, _mockUserListService.Object);
         }
 
         [Fact]
@@ -50,10 +47,8 @@ namespace SavePoint.Tests.Services
 
             var successResult = IdentityResult.Success;
 
-            _mockMapper.Setup(x => x.Map<ApplicationUser>(registerDto))
-                .Returns(user);
-
-            _mockUserManager.Setup(x => x.CreateAsync(user, registerDto.Password))
+            _mockUserManager.Setup(x => x.CreateAsync(It.Is<ApplicationUser>(u => u.UserName == registerDto.UserName && u.Email == registerDto.Email && u.DisplayName == registerDto.DisplayName), registerDto.Password))
+                .Callback<ApplicationUser, string>((created, _) => created.Id = user.Id) // Identity assigns the id
                 .ReturnsAsync(successResult);
 
             _mockUserListService.Setup(x => x.CreateDefaultListsForUserAsync(user.Id))
@@ -66,8 +61,7 @@ namespace SavePoint.Tests.Services
             result.Should().Be(successResult);
             result.Succeeded.Should().BeTrue();
 
-            _mockMapper.Verify(x => x.Map<ApplicationUser>(registerDto), Times.Once);
-            _mockUserManager.Verify(x => x.CreateAsync(user, registerDto.Password), Times.Once);
+            _mockUserManager.Verify(x => x.CreateAsync(It.Is<ApplicationUser>(u => u.UserName == registerDto.UserName && u.Email == registerDto.Email && u.DisplayName == registerDto.DisplayName), registerDto.Password), Times.Once);
             _mockUserListService.Verify(x => x.CreateDefaultListsForUserAsync(user.Id), Times.Once);
         }
 
@@ -93,10 +87,7 @@ namespace SavePoint.Tests.Services
 
             var failureResult = IdentityResult.Failed(new IdentityError { Description = "Invalid email" });
 
-            _mockMapper.Setup(x => x.Map<ApplicationUser>(registerDto))
-                .Returns(user);
-
-            _mockUserManager.Setup(x => x.CreateAsync(user, registerDto.Password))
+            _mockUserManager.Setup(x => x.CreateAsync(It.Is<ApplicationUser>(u => u.UserName == registerDto.UserName && u.Email == registerDto.Email && u.DisplayName == registerDto.DisplayName), registerDto.Password))
                 .ReturnsAsync(failureResult);
 
             // Act
@@ -106,8 +97,7 @@ namespace SavePoint.Tests.Services
             result.Should().Be(failureResult);
             result.Succeeded.Should().BeFalse();
 
-            _mockMapper.Verify(x => x.Map<ApplicationUser>(registerDto), Times.Once);
-            _mockUserManager.Verify(x => x.CreateAsync(user, registerDto.Password), Times.Once);
+            _mockUserManager.Verify(x => x.CreateAsync(It.Is<ApplicationUser>(u => u.UserName == registerDto.UserName && u.Email == registerDto.Email && u.DisplayName == registerDto.DisplayName), registerDto.Password), Times.Once);
             _mockUserListService.Verify(x => x.CreateDefaultListsForUserAsync(It.IsAny<string>()), Times.Never);
         }
 

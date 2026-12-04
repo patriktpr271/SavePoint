@@ -288,7 +288,7 @@ Rules this puts on the app:
 - Migrations run on start, and a rollback restores only the app, not the database: **migrations must stay backward compatible** (additive: new tables/columns/indexes, no drops or renames in the same release).
 - A deploy restarts the container, which stops a running import (the next run skips games already imported).
 
-Status 2026-12-04: the release workflow doesn't exist yet (planned with the .NET 10 upgrade, security plan Phase 2), so the script currently logs "pull failed" and changes nothing.
+Status 2026-12-04: the release workflow exists (`.github/workflows/release.yml`) but nothing has been released yet, so the script still logs "pull failed". After the first release, set the package to public once: GitHub → your profile → Packages → `savepoint` → Package settings → Change visibility → Public. Until then the server can't pull it without logging in.
 
 ## Running it locally the same way
 

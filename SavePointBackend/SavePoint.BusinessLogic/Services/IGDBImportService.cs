@@ -99,7 +99,7 @@ namespace SavePoint.BusinessLogic.Services
 				// Extract external IDs from the batch
 				var batchExternalIds = games
 					.Where(g => g?.Id.HasValue == true)
-					.Select(g => g.Id.Value)
+					.Select(g => g!.Id!.Value)
 					.ToList();
 
 				// Batch check for existing games - SINGLE DATABASE CALL instead of multiple!
@@ -240,7 +240,7 @@ namespace SavePoint.BusinessLogic.Services
 			var existingGames = await _gameRepository.GetAllAsync();
 			var existingExternalIds = existingGames
 				.Where(g => g.ExternalId.HasValue)
-				.Select(g => g.ExternalId.Value)
+				.Select(g => g.ExternalId!.Value)
 				.ToHashSet();
 
 			Console.WriteLine($"Found {existingExternalIds.Count} existing games in database");
@@ -271,7 +271,7 @@ namespace SavePoint.BusinessLogic.Services
 				// Extract external IDs from the batch for additional verification
 				var batchExternalIds = games
 					.Where(g => g?.Id.HasValue == true)
-					.Select(g => g.Id.Value)
+					.Select(g => g!.Id!.Value)
 					.ToList();
 
 				// Batch check for any new games that might have been added since start
@@ -514,8 +514,8 @@ namespace SavePoint.BusinessLogic.Services
 									Id = Guid.NewGuid(),
 									ExternalGameId = p.GameId.Value,
 									GameId = internalGameId,
-									PopularityScore = (decimal)p.Value,
-									PopularityType = (long)p.PopularityType.Id,
+									PopularityScore = (decimal)(p.Value ?? 0),
+									PopularityType = p.PopularityType?.Id ?? popularityType,
 									CreatedAt = DateTime.UtcNow,
 									UpdatedAt = DateTime.UtcNow
 								};
@@ -562,7 +562,7 @@ namespace SavePoint.BusinessLogic.Services
 			List<GameGenre> gameGenres = new();
 			if (genresExternalIds != null && genresExternalIds.Any())
 			{
-				var internalGenres = genreList.Where(g => genresExternalIds.Contains((long)g.ExternalId)).ToList();
+				var internalGenres = genreList.Where(g => g.ExternalId.HasValue && genresExternalIds.Contains(g.ExternalId.Value)).ToList();
 				foreach (var genre in internalGenres)
 				{
 					gameGenres.Add(new GameGenre
@@ -577,7 +577,7 @@ namespace SavePoint.BusinessLogic.Services
 			List<GamePlatform> gamePlatforms = new();
 			if (platformsExternalIds != null && platformsExternalIds.Any())
 			{
-				var internalPlatforms = platformList.Where(p => platformsExternalIds.Contains((long)p.ExternalId)).ToList();
+				var internalPlatforms = platformList.Where(p => p.ExternalId.HasValue && platformsExternalIds.Contains(p.ExternalId.Value)).ToList();
 				foreach (var platform in internalPlatforms)
 				{
 					gamePlatforms.Add(new GamePlatform

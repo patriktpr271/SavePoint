@@ -273,7 +273,7 @@ namespace SavePoint.DAL.Repositories
 		{
 			var existingIds = await _context.Games
 				.Where(g => g.ExternalId.HasValue && externalIds.Contains(g.ExternalId.Value))
-				.Select(g => g.ExternalId.Value)
+				.Select(g => g.ExternalId!.Value)
 				.ToListAsync();
 			
 			return new HashSet<long>(existingIds);

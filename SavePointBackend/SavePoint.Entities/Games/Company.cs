@@ -8,7 +8,7 @@ namespace SavePoint.Entities.Games
 {
 	public class Company : Common.ApiEntity
 	{
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
         public ICollection<GameCompany> GameCompanies { get; set; } = new List<GameCompany>();
 	}
 }

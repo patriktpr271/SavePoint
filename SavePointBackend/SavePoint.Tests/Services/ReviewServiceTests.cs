@@ -1,5 +1,4 @@
 using Moq;
-using AutoMapper;
 using FluentAssertions;
 using SavePoint.BusinessLogic.Services;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -14,15 +13,13 @@ namespace SavePoint.Tests.Services
     {
         private readonly Mock<IReviewRepository> _mockReviewRepository;
         private readonly Mock<IGameRepository> _mockGameRepository;
-        private readonly Mock<IMapper> _mockMapper;
         private readonly ReviewService _reviewService;
 
         public ReviewServiceTests()
         {
             _mockReviewRepository = new Mock<IReviewRepository>();
             _mockGameRepository = new Mock<IGameRepository>();
-            _mockMapper = new Mock<IMapper>();
-            _reviewService = new ReviewService(_mockReviewRepository.Object, _mockGameRepository.Object, _mockMapper.Object);
+            _reviewService = new ReviewService(_mockReviewRepository.Object, _mockGameRepository.Object);
         }
 
         [Fact]
@@ -42,18 +39,15 @@ namespace SavePoint.Tests.Services
             };
 
             _mockReviewRepository.Setup(x => x.GetAllAsync()).ReturnsAsync(reviews);
-            _mockMapper.Setup(x => x.Map<IEnumerable<ReviewDto>>(reviews)).Returns(reviewDtos);
-
             // Act
             var result = await _reviewService.GetAllAsync();
 
             // Assert
             result.Should().NotBeNull();
             result.Should().HaveCount(2);
-            result.Should().BeEquivalentTo(reviewDtos);
+            result.Should().BeEquivalentTo(reviewDtos, o => o.Excluding(r => r.CreatedAt).Excluding(r => r.UpdatedAt)); // timestamps come from the entity
 
             _mockReviewRepository.Verify(x => x.GetAllAsync(), Times.Once);
-            _mockMapper.Verify(x => x.Map<IEnumerable<ReviewDto>>(reviews), Times.Once);
         }
 
         [Fact]
@@ -65,17 +59,14 @@ namespace SavePoint.Tests.Services
             var reviewDto = new ReviewDto { Id = reviewId, Rating = 5, Content = "Great game!" };
 
             _mockReviewRepository.Setup(x => x.GetByIdAsync(reviewId)).ReturnsAsync(review);
-            _mockMapper.Setup(x => x.Map<ReviewDto>(review)).Returns(reviewDto);
-
             // Act
             var result = await _reviewService.GetByIdAsync(reviewId);
 
             // Assert
             result.Should().NotBeNull();
-            result.Should().BeEquivalentTo(reviewDto);
+            result.Should().BeEquivalentTo(reviewDto, o => o.Excluding(r => r.CreatedAt).Excluding(r => r.UpdatedAt)); // timestamps come from the entity
 
             _mockReviewRepository.Verify(x => x.GetByIdAsync(reviewId), Times.Once);
-            _mockMapper.Verify(x => x.Map<ReviewDto>(review), Times.Once);
         }
 
         [Fact]
@@ -92,7 +83,6 @@ namespace SavePoint.Tests.Services
                 .WithMessage($"Review not found with id: {reviewId}");
 
             _mockReviewRepository.Verify(x => x.GetByIdAsync(reviewId), Times.Once);
-            _mockMapper.Verify(x => x.Map<ReviewDto>(It.IsAny<Review>()), Times.Never);
         }
 
         [Fact]
@@ -130,14 +120,12 @@ namespace SavePoint.Tests.Services
             _mockReviewRepository.Setup(x => x.GetUserReviewForGameAsync(userId, gameId)).ReturnsAsync((Review?)null);
             _mockReviewRepository.Setup(x => x.CreateAsync(It.IsAny<Review>())).ReturnsAsync(createdReview);
             _mockReviewRepository.Setup(x => x.GetByIdAsync(createdReview.Id)).ReturnsAsync(createdReview);
-            _mockMapper.Setup(x => x.Map<ReviewDto>(createdReview)).Returns(reviewDto);
-
             // Act
             var result = await _reviewService.CreateAsync(createDto, userId);
 
             // Assert
             result.Should().NotBeNull();
-            result.Should().BeEquivalentTo(reviewDto);
+            result.Should().BeEquivalentTo(reviewDto, o => o.Excluding(r => r.CreatedAt).Excluding(r => r.UpdatedAt)); // timestamps come from the entity
 
             _mockGameRepository.Verify(x => x.GetByIdWithDetailsAsync(gameId), Times.Once);
             _mockReviewRepository.Verify(x => x.GetUserReviewForGameAsync(userId, gameId), Times.Once);
@@ -236,14 +224,12 @@ namespace SavePoint.Tests.Services
             _mockReviewRepository.Setup(x => x.UpdateAsync(It.IsAny<Review>()))
                 .ReturnsAsync(existingReview); // Return the updated review
 
-            _mockMapper.Setup(x => x.Map<ReviewDto>(existingReview)).Returns(reviewDto);
-
             // Act
             var result = await _reviewService.UpdateAsync(reviewId, updateDto, userId);
 
             // Assert
             result.Should().NotBeNull();
-            result.Should().BeEquivalentTo(reviewDto);
+            result.Should().BeEquivalentTo(reviewDto, o => o.Excluding(r => r.CreatedAt).Excluding(r => r.UpdatedAt)); // timestamps come from the entity
 
             _mockReviewRepository.Verify(x => x.GetByIdAsync(reviewId), Times.Exactly(2)); // Once for validation, once for final mapping
             _mockReviewRepository.Verify(x => x.UpdateAsync(It.Is<Review>(r => 

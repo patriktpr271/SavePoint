@@ -1,20 +1,18 @@
-﻿using SavePoint.BusinessLogic.Services.Interfaces;
+using SavePoint.BusinessLogic.Mappings;
+using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Common;
 using SavePoint.Common.Dtos.Games;
-using AutoMapper;
 
 namespace SavePoint.BusinessLogic.Services
 {
 	public class GameService : IGameService
 	{
 		private readonly IGameRepository _gameRepository;
-		private readonly IMapper _mapper;
 
-		public GameService(IGameRepository gameRepository, IMapper mapper)
+		public GameService(IGameRepository gameRepository)
 		{
 			_gameRepository = gameRepository;
-			_mapper = mapper;
 		}
 
 		public async Task<PagedResult<GameCardDto>> GetGames(
@@ -45,7 +43,7 @@ namespace SavePoint.BusinessLogic.Services
 				companyIds,
 				genreIds);
 			
-			var gameCardDtos = _mapper.Map<List<GameCardDto>>(gameResult.Items);
+			var gameCardDtos = gameResult.Items.ToCardDtos();
 			
 			// No popularity scores needed for general game listings
 			// PopularityScore will remain null for all items
@@ -63,7 +61,7 @@ namespace SavePoint.BusinessLogic.Services
 		{
 			var gameResult = await _gameRepository.GetPopularGames(popularityType, pageNumber, pageSize);
 			
-			var gameCardDtos = _mapper.Map<List<GameCardDto>>(gameResult.Items);
+			var gameCardDtos = gameResult.Items.ToCardDtos();
 			
 			// Add popularity scores manually since they're context-specific
 			foreach (var dto in gameCardDtos)
@@ -89,7 +87,7 @@ namespace SavePoint.BusinessLogic.Services
 			if (game == null)
 				return null;
 
-			var gameDetailDto = _mapper.Map<GameDetailDto>(game);
+			var gameDetailDto = game.ToDetailDto();
 			
 			// Add popularity score from the highest priority popularity type available
 			var topPopularity = game.Popularities.OrderByDescending(p => p.PopularityScore).FirstOrDefault();

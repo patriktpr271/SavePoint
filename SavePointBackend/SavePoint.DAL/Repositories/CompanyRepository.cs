@@ -28,7 +28,7 @@ namespace SavePoint.DAL.Repositories
 		{
 			var externalIdsList = externalIds.ToList();
 			return await _context.Companies
-				.Where(c => externalIdsList.Contains((long)c.ExternalId))
+				.Where(c => c.ExternalId.HasValue && externalIdsList.Contains(c.ExternalId.Value))
 				.ToListAsync();
 		}
 
@@ -43,7 +43,7 @@ namespace SavePoint.DAL.Repositories
 			// Get all external IDs from the input list
 			var externalIds = companies
 				.Where(c => c.ExternalId.HasValue)
-				.Select(c => c.ExternalId.Value)
+				.Select(c => c.ExternalId!.Value)
 				.ToList();
 
 			// Fetch existing companies from the database

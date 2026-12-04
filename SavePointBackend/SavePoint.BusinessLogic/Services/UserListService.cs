@@ -1,4 +1,4 @@
-using AutoMapper;
+using SavePoint.BusinessLogic.Mappings;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Exceptions;
@@ -12,17 +12,15 @@ namespace SavePoint.BusinessLogic.Services
 	{
 		private readonly IUserListRepository _userListRepository;
 		private readonly IGameRepository _gameRepository;
-		private readonly IMapper _mapper;
 
 		// Per-user quotas: keep one account from filling the database.
 		public const int MaxListsPerUser = 100;
 		public const int MaxGamesPerList = 2000;
 
-		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository, IMapper mapper)
+		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository)
 		{
 			_userListRepository = userListRepository;
 			_gameRepository = gameRepository;
-			_mapper = mapper;
 		}
 
 		public async Task<UserListDto> GetListByIdAsync(Guid id, string? currentUserId = null)
@@ -35,7 +33,7 @@ namespace SavePoint.BusinessLogic.Services
 			if (!userList.IsPublic && userList.UserId != currentUserId)
 				throw new ForbiddenException("access", "private list");
 
-			var dto = _mapper.Map<UserListDto>(userList);
+			var dto = userList.ToDto();
 			
 			// Set current user's vote if applicable
 			if (!string.IsNullOrEmpty(currentUserId))
@@ -57,7 +55,7 @@ namespace SavePoint.BusinessLogic.Services
 			if (!userList.IsPublic && userList.UserId != currentUserId)
 				throw new ForbiddenException("access", "private list");
 
-			var dto = _mapper.Map<UserListDto>(userList);
+			var dto = userList.ToDto();
 			
 			// Set current user's vote if applicable
 			if (!string.IsNullOrEmpty(currentUserId))
@@ -79,7 +77,7 @@ namespace SavePoint.BusinessLogic.Services
 				userLists = userLists.Where(ul => ul.IsPublic).ToList();
 			}
 
-			var dtos = _mapper.Map<List<UserListDto>>(userLists);
+			var dtos = userLists.ToDtos();
 
 			// Set current user's votes if applicable
 			if (!string.IsNullOrEmpty(currentUserId))
@@ -98,7 +96,7 @@ namespace SavePoint.BusinessLogic.Services
 		public async Task<PagedResult<UserListDto>> GetPublicListsAsync(int pageNumber = 1, int pageSize = 20, string? search = null, string? sortBy = null, string? currentUserId = null)
 		{
 			var result = await _userListRepository.GetPublicListsAsync(pageNumber, pageSize, search, sortBy);
-			var dtos = _mapper.Map<List<UserListDto>>(result.Items);
+			var dtos = result.Items.ToDtos();
 
 			// Set current user's votes if applicable
 			if (!string.IsNullOrEmpty(currentUserId))
@@ -125,14 +123,14 @@ namespace SavePoint.BusinessLogic.Services
 			if (await _userListRepository.CountUserListsAsync(userId) >= MaxListsPerUser)
 				throw new BusinessException($"You can have at most {MaxListsPerUser} lists.", "LIST_LIMIT", System.Net.HttpStatusCode.BadRequest);
 
-			var userList = _mapper.Map<UserList>(dto);
+			var userList = dto.ToEntity();
 			userList.Id = Guid.NewGuid();
 			userList.UserId = userId;
 			userList.IsDefault = false;
 			userList.DefaultListType = null;
 
 			var createdList = await _userListRepository.CreateAsync(userList);
-			return _mapper.Map<UserListDto>(createdList);
+			return createdList.ToDto();
 		}
 
 		public async Task<UserListDto> UpdateListAsync(Guid id, UpdateUserListDto dto, string userId)
@@ -159,7 +157,7 @@ namespace SavePoint.BusinessLogic.Services
 			}
 
 			var updatedList = await _userListRepository.UpdateAsync(userList);
-			return _mapper.Map<UserListDto>(updatedList);
+			return updatedList.ToDto();
 		}
 
 		public async Task DeleteListAsync(Guid id, string userId)
@@ -307,7 +305,7 @@ namespace SavePoint.BusinessLogic.Services
 			if (!userList.IsPublic && userList.UserId != currentUserId)
 				return null;
 
-			var dto = _mapper.Map<UserListDto>(userList);
+			var dto = userList.ToDto();
 			
 			// Set current user's vote if applicable
 			if (!string.IsNullOrEmpty(currentUserId))

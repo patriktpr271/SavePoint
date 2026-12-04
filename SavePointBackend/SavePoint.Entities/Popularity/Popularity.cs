@@ -14,6 +14,6 @@ namespace SavePoint.Entities.Popularity
 		public Guid GameId { get; set; }
 		public decimal PopularityScore { get; set; }
 		public long PopularityType { get; set; }
-		public Game Game { get; set; }
+		public Game Game { get; set; } = null!;
 	}
 }

@@ -224,12 +224,12 @@ On the router: port forwards only 80 and 443 to the server (plus the WireGuard U
 9. Kestrel: 1 MB bodies, 15 s header timeout, 500 connections. Npgsql: pool 30, 15 s connect timeout, 60 s command timeout, 3 retries instead of 10. Quotas: 100 lists per user, 2,000 games per list (F22, F23).
 10. Also: `IGDB:ClientSecret` (old `IGDB:AccessToken` still read); CI's two 429 test failures fixed (test host has its own high limits).
 
-### Phase 2: platform upgrade
+### Phase 2: platform upgrade (done 2026-12-04, on `feature/homeserver`, not yet released)
 
-1. **.NET 8 → .NET 10 (LTS)** (F1): target framework, packages, `sdk`/`aspnet:10.0-noble-chiseled` images.
-2. Replace or upgrade AutoMapper (F3). Recent AutoMapper versions use a commercial licence; Mapperly or hand-written mapping avoids that. Pin `Newtonsoft.Json` ≥ 13.0.3.
-3. `npm audit fix` / bump `react-router-dom`, `vite` (F4). PostgreSQL to latest 17.x (F5).
-4. Add `dotnet list package --vulnerable` and `npm audit --omit=dev` to CI so this doesn't drift again; enable Dependabot.
+1. **.NET 8 → .NET 10 (LTS)** (F1): all projects on `net10.0` with EF Core / ASP.NET 10.0.x packages; Docker images `sdk:10.0` and `aspnet:10.0-noble-chiseled`. The backend now builds with warnings as errors (nullable fixes, `KnownIPNetworks` instead of the obsolete `KnownNetworks`, Hangfire's `RecurringJobOptions` overload). A malformed CIDR in `App__TrustedProxies` now stops startup instead of being ignored.
+2. AutoMapper removed (F3): hand-written mappings in `SavePoint.BusinessLogic/Mappings/DtoMappings.cs`, with tests. `Newtonsoft.Json` pinned to 13.0.4 (IGDB pulled in 11.0.1). FluentAssertions stays on 7.x (8 is commercial). Unused packages dropped (Testcontainers, fake JWT auth, EF InMemory).
+3. Frontend dependencies updated (F4): `npm audit` reports 0 vulnerabilities; lint is clean and now blocks CI. PostgreSQL is on 17.11 (F5, done in Phase 1).
+4. CI (`.github/workflows/ci.yml`) fails on vulnerable NuGet packages, `npm audit --audit-level=high`, lint errors, test failures and HIGH/CRITICAL fixable findings in a Trivy scan of the image. `release.yml` publishes to GHCR from `v*` tags (CI → build → Trivy → push). Dependabot updates NuGet, npm, Docker and actions weekly; all actions are pinned to commit SHAs. The old Azure deploy workflow was removed.
 
 ### Phase 3: protection without a CDN (DuckDNS decision)
 

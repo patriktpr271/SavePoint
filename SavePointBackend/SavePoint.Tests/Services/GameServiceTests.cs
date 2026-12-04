@@ -1,5 +1,4 @@
 using Moq;
-using AutoMapper;
 using FluentAssertions;
 using SavePoint.BusinessLogic.Services;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -13,14 +12,12 @@ namespace SavePoint.Tests.Services
     public class GameServiceTests
     {
         private readonly Mock<IGameRepository> _mockGameRepository;
-        private readonly Mock<IMapper> _mockMapper;
         private readonly GameService _gameService;
 
         public GameServiceTests()
         {
             _mockGameRepository = new Mock<IGameRepository>();
-            _mockMapper = new Mock<IMapper>();
-            _gameService = new GameService(_mockGameRepository.Object, _mockMapper.Object);
+            _gameService = new GameService(_mockGameRepository.Object);
         }
 
         [Fact]
@@ -52,9 +49,6 @@ namespace SavePoint.Tests.Services
                 It.IsAny<int?>(), It.IsAny<Guid[]?>(), It.IsAny<Guid[]?>(), It.IsAny<Guid[]?>()))
                 .ReturnsAsync(pagedResult);
 
-            _mockMapper.Setup(x => x.Map<List<GameCardDto>>(games))
-                .Returns(expectedDtos);
-
             var result = await _gameService.GetGames();
 
             result.Should().NotBeNull();
@@ -64,7 +58,6 @@ namespace SavePoint.Tests.Services
             result.PageSize.Should().Be(20);
 
             _mockGameRepository.Verify(x => x.GetGames(1, 20, null, null, "asc", null, null, null, null, null, null, null), Times.Once);
-            _mockMapper.Verify(x => x.Map<List<GameCardDto>>(games), Times.Once);
         }
 
         [Fact]
@@ -95,9 +88,6 @@ namespace SavePoint.Tests.Services
                 pageNumber, pageSize, search, sortBy, sortOrder, minRating, maxRating, 
                 fromYear, toYear, platformIds, companyIds, genreIds))
                 .ReturnsAsync(pagedResult);
-
-            _mockMapper.Setup(x => x.Map<List<GameCardDto>>(It.IsAny<List<Game>>()))
-                .Returns(new List<GameCardDto>());
 
             await _gameService.GetGames(pageNumber, pageSize, search, sortBy, sortOrder, 
                 minRating, maxRating, fromYear, toYear, platformIds, companyIds, genreIds);
@@ -135,9 +125,6 @@ namespace SavePoint.Tests.Services
             _mockGameRepository.Setup(x => x.GetPopularGames(popularityType, 1, 20))
                 .ReturnsAsync(pagedResult);
 
-            _mockMapper.Setup(x => x.Map<List<GameCardDto>>(It.IsAny<List<Game>>()))
-                .Returns(new List<GameCardDto> { gameDto });
-
             var result = await _gameService.GetPopularGames(popularityType);
 
             result.Should().NotBeNull();
@@ -167,9 +154,6 @@ namespace SavePoint.Tests.Services
             _mockGameRepository.Setup(x => x.GetByIdWithDetailsAsync(gameId))
                 .ReturnsAsync(game);
 
-            _mockMapper.Setup(x => x.Map<GameDetailDto>(game))
-                .Returns(expectedDto);
-
             var result = await _gameService.GetGameById(gameId);
 
             result.Should().NotBeNull();
@@ -178,7 +162,6 @@ namespace SavePoint.Tests.Services
             result.PopularityScore.Should().Be(90.0m);
 
             _mockGameRepository.Verify(x => x.GetByIdWithDetailsAsync(gameId), Times.Once);
-            _mockMapper.Verify(x => x.Map<GameDetailDto>(game), Times.Once);
         }
 
         [Fact]
@@ -194,7 +177,6 @@ namespace SavePoint.Tests.Services
             result.Should().BeNull();
 
             _mockGameRepository.Verify(x => x.GetByIdWithDetailsAsync(gameId), Times.Once);
-            _mockMapper.Verify(x => x.Map<GameDetailDto>(It.IsAny<Game>()), Times.Never);
         }
     }
 }

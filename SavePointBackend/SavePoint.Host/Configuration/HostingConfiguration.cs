@@ -41,13 +41,18 @@ namespace SavePoint.Host.Configuration
             services.Configure<ForwardedHeadersOptions>(options =>
             {
                 options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-                options.KnownNetworks.Clear();
+                options.KnownIPNetworks.Clear();
                 options.KnownProxies.Clear();
                 foreach (var entry in trusted)
                 {
-                    var parts = entry.Split('/');
-                    if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var prefix) && int.TryParse(parts[1], out var length))
-                        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, length));
+                    if (entry.Contains('/'))
+                    {
+                        // CIDR such as 172.18.0.0/16. A malformed range stops startup rather than
+                        // being skipped, so a typo can't silently stop the real client IP from showing.
+                        if (!System.Net.IPNetwork.TryParse(entry, out var network))
+                            throw new InvalidOperationException($"App:TrustedProxies: '{entry}' is not a valid network (use the network address, e.g. 172.18.0.0/16).");
+                        options.KnownIPNetworks.Add(network);
+                    }
                     else if (IPAddress.TryParse(entry, out var ip))
                         options.KnownProxies.Add(ip);
                 }

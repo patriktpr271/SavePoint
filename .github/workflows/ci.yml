@@ -1,148 +1,116 @@
-name: CI - Build and Test
+# CI: build, test and audit on every push and on pull requests to main.
+# Also called by release.yml, so a release is only built from a commit that passes all of this.
+name: CI
 
 on:
   push:
-    branches: [ main, develop, 'feature/**' ]
+    branches: ['**']
   pull_request:
-    branches: [ main, develop ]
+    branches: [main]
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build-backend:
-    name: Build Backend
+  backend:
+    name: Backend
     runs-on: ubuntu-latest
-    
+    timeout-minutes: 20
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'
-        
-    - name: Restore dependencies
-      run: dotnet restore SavePointBackend/SavePointBackend.sln
-      
-    - name: Build
-      run: dotnet build SavePointBackend/SavePointBackend.sln --configuration Release --no-restore
-      
-    - name: Test
-      run: dotnet test SavePointBackend/SavePointBackend.sln --configuration Release --no-build --verbosity normal
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-  build-frontend:
-    name: Build Frontend
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-        cache: 'npm'
-        cache-dependency-path: SavePointFrontend/package-lock.json
-        
-    - name: Install dependencies
-      run: npm ci
-      working-directory: SavePointFrontend
-      
-    - name: Lint
-      run: npm run lint
-      working-directory: SavePointFrontend
-      continue-on-error: true
-      
-    - name: Run Component Tests
-      run: npm test -- --run
-      working-directory: SavePointFrontend
-      
-    - name: Generate Test Coverage
-      run: npm run test:coverage -- --run
-      working-directory: SavePointFrontend
-      continue-on-error: true
-      
-    - name: Upload Coverage Reports
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: frontend-coverage
-        path: SavePointFrontend/coverage
-        retention-days: 7
-      
-    - name: Build
-      run: npm run build
-      working-directory: SavePointFrontend
-      
-    - name: Upload build artifact
-      uses: actions/upload-artifact@v4
-      if: success()
-      with:
-        name: frontend-build
-        path: SavePointFrontend/dist
-        retention-days: 1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
 
-  e2e-tests:
-    name: E2E Tests (Optional)
+      - name: Restore
+        run: dotnet restore SavePointBackend/SavePointBackend.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build SavePointBackend/SavePointBackend.sln -c Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test SavePointBackend/SavePointBackend.sln -c Release --no-build
+
+      - name: Check for vulnerable packages
+        run: |
+          dotnet list SavePointBackend/SavePointBackend.sln package --vulnerable --include-transitive | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::Vulnerable NuGet packages found (see above)."
+            exit 1
+          fi
+
+  frontend:
+    name: Frontend
     runs-on: ubuntu-latest
-    needs: [build-backend, build-frontend]
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: SavePointFrontend
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-      
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'
-        
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-        cache: 'npm'
-        cache-dependency-path: SavePointFrontend/package-lock.json
-    
-    - name: Restore and Build Backend
-      run: |
-        dotnet restore SavePointBackend/SavePointBackend.sln
-        dotnet build SavePointBackend/SavePointBackend.sln --configuration Release --no-restore
-    
-    - name: Start Backend Server
-      run: |
-        cd SavePointBackend/SavePoint.Host
-        dotnet run --configuration Release &
-        echo $! > backend.pid
-        sleep 10
-      env:
-        ASPNETCORE_ENVIRONMENT: Test
-    
-    - name: Install Frontend Dependencies
-      run: npm ci
-      working-directory: SavePointFrontend
-    
-    - name: Install Playwright Browsers
-      run: npx playwright install chromium
-      working-directory: SavePointFrontend
-    
-    - name: Run E2E Tests
-      run: npm run test:e2e
-      working-directory: SavePointFrontend
-      continue-on-error: true
-    
-    - name: Upload E2E Test Results
-      uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: e2e-test-results
-        path: SavePointFrontend/playwright-report
-        retention-days: 7
-    
-    - name: Stop Backend Server
-      if: always()
-      run: |
-        if [ -f SavePointBackend/SavePoint.Host/backend.pid ]; then
-          kill $(cat SavePointBackend/SavePoint.Host/backend.pid) || true
-        fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: SavePointFrontend/package-lock.json
+
+      - name: Install
+        run: npm ci --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test -- --run
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: savepoint:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: savepoint:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'

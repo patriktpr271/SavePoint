@@ -19,6 +19,7 @@ namespace SavePoint.BusinessLogic.Services
         private readonly ILogger<BackgroundJobService> _logger;
         private readonly IBackgroundJobClient _backgroundJobClient;
         private readonly IRecurringJobManager _recurringJobManager;
+        private static readonly RecurringJobOptions UtcJob = new() { TimeZone = TimeZoneInfo.Utc };
 
         // Job type constants
         private const string JOB_TYPE_GAMES_WITH_POPULARITY = "GamesWithPopularity";
@@ -66,30 +67,30 @@ namespace SavePoint.BusinessLogic.Services
             _logger.LogInformation("Setting up weekly incremental games with popularity import");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "weekly-games-with-popularity",
+                "import",
                 service => service.ExecuteIncrementalGamesWithPopularityImport(),
                 "0 2 * * 1", // Every Monday at 2 AM UTC
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 2. Weekly incremental base data import - Every Monday at 1 AM UTC (runs before games)
             _logger.LogInformation("Setting up weekly incremental base data import");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "weekly-base-data",
+                "import",
                 service => service.ExecuteIncrementalBaseDataImport(),
                 "0 1 * * 1", // Every Monday at 1 AM UTC (before games)
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 3. Full database sync - Every 6 months on the 1st at 3 AM UTC
             _logger.LogInformation("Setting up biannual full database sync");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "biannual-full-sync",
+                "import",
                 service => service.ExecuteFullDatabaseSync(),
                 "0 3 1 1,7 *", // January 1st and July 1st at 3 AM UTC
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 4. One-time full base-data sync — registered so it has a "Trigger now"
@@ -99,20 +100,20 @@ namespace SavePoint.BusinessLogic.Services
             _logger.LogInformation("Setting up manual full base-data sync entry");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "manual-full-base-data-sync",
+                "import",
                 service => service.ManualFullBaseDataSync(),
                 "0 3 1 1 *",
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 5. Rating backfill: registered for a "Trigger now" button, and enqueued once
             //    automatically until a run has succeeded.
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "manual-rating-backfill",
+                "import",
                 service => service.BackfillMissingRatings(),
                 "0 3 1 1 *",
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
             var lastBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_RATING_BACKFILL);
             // A restart mid-run leaves that run to Hangfire's own retry; don't queue a second one.
