@@ -5,6 +5,8 @@ export interface GameCardDto {
   rating: number; 
   releaseDate: string; 
   popularityScore?: number; 
+  /** Steam app id when the game is on Steam: "Play" opens steam://rungameid/<id>. */
+  steamAppId?: number | null;
 }
 
 export interface GameDetailDto extends GameCardDto {

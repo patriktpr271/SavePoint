@@ -49,5 +49,14 @@ namespace SavePoint.DAL.Repositories.Interfaces
 
 		/// <summary>Sets Rating for the games with the given IGDB ids. Returns the number of rows updated.</summary>
 		Task<int> SetRatingsByExternalIdAsync(IReadOnlyDictionary<long, double> ratingsByExternalId);
+
+		/// <summary>IGDB ids of all games that have no Steam app id stored yet.</summary>
+		Task<List<long>> GetExternalIdsWithoutSteamAppIdAsync();
+
+		/// <summary>Sets SteamAppId for the games with the given IGDB ids. Returns the number of rows updated.</summary>
+		Task<int> SetSteamAppIdsByExternalIdAsync(IReadOnlyDictionary<long, int> steamAppIdsByExternalId);
+
+		/// <summary>Internal ids of games with any of the given Steam app ids, keyed by app id (first match wins).</summary>
+		Task<Dictionary<int, Guid>> GetIdsBySteamAppIdsAsync(IEnumerable<int> steamAppIds);
 	}
 }

@@ -17,6 +17,9 @@ namespace SavePoint.Entities.Games
 		public double Rating { get; set; }
 		public DateTime ReleaseDate { get; set; }
 
+		/// <summary>Steam app id (from IGDB's external games), for "Play on Steam" links and Steam library import.</summary>
+		public int? SteamAppId { get; set; }
+
 		//navigation properties
 		public ICollection<GameGenre> GameGenres { get; set; } = new List<GameGenre>();
 		public ICollection<GamePlatform> GamePlatforms { get; set; } = new List<GamePlatform>();

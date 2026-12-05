@@ -251,6 +251,9 @@ namespace SavePoint.DAL.Migrations
                     b.Property<DateTime>("ReleaseDate")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("SteamAppId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Summary")
                         .HasColumnType("text");
 
@@ -261,6 +264,8 @@ namespace SavePoint.DAL.Migrations
 
                     b.HasIndex("ExternalId")
                         .IsUnique();
+
+                    b.HasIndex("SteamAppId");
 
                     b.ToTable("Games");
                 });
@@ -765,6 +770,13 @@ namespace SavePoint.DAL.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
+                    b.Property<string>("SteamId")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("SteamLastImportAt")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("boolean");
 
@@ -780,6 +792,9 @@ namespace SavePoint.DAL.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("SteamId")
+                        .IsUnique();
 
                     b.HasIndex("EmailConfirmed", "CreatedAt");
 

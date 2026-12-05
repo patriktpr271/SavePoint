@@ -69,6 +69,7 @@ services:
       ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=savepoint;Username=savepoint;Password=${SAVEPOINT_DB_PASSWORD}
       IGDB__ClientId: ${IGDB_CLIENT_ID:-}
       IGDB__ClientSecret: ${IGDB_CLIENT_SECRET:-}
+      Steam__ApiKey: ${STEAM_API_KEY:-}
       Admin__UserName: ${SAVEPOINT_ADMIN_USERNAME:-admin}
       Admin__Email: ${SAVEPOINT_ADMIN_EMAIL:-}
       Admin__Password: ${SAVEPOINT_ADMIN_PASSWORD:-}

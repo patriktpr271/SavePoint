@@ -1,4 +1,4 @@
-using SavePoint.Entities.Common;
+﻿using SavePoint.Entities.Common;
 using SavePoint.Entities.Lists;
 
 namespace SavePoint.DAL.Repositories.Interfaces
@@ -19,6 +19,8 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		Task<int> CountListItemsAsync(Guid listId);
 		Task<UserListItem?> GetListItemAsync(Guid listId, Guid gameId);
 		Task<UserListItem> AddGameToListAsync(Guid listId, Guid gameId);
+		/// <summary>Adds the games that aren't in the list yet, up to <paramref name="maxItems"/> items in total, in one save. Returns how many were added.</summary>
+		Task<int> AddGamesToListAsync(Guid listId, IReadOnlyCollection<Guid> gameIds, int maxItems);
 		Task RemoveGameFromListAsync(Guid listId, Guid gameId);
 		Task<UserListVote?> GetUserVoteAsync(Guid listId, string userId);
 		Task<UserListVote> AddOrUpdateVoteAsync(Guid listId, string userId, bool isUpvote);

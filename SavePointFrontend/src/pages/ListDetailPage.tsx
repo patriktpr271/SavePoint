@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { UserListDto, GameCardDto, AddGameToListDto, VoteOnListDto } from '../interfaces/types';
 import GameCard from '../components/GameCard';
+import PlayOnSteamButton from '../components/PlayOnSteamButton';
 import Modal from '../components/ui/Modal';
 import ListFormModal, { type ListFormValues } from '../components/ListFormModal';
 import { coverSrc, handleCoverError, releaseYear } from '../lib/games';
@@ -369,6 +370,9 @@ const ListDetailPage: React.FC = () => {
             {games.map((game) => (
               <li key={game.id} className="group/item relative">
                 <GameCard game={game} />
+                {game.steamAppId ? (
+                  <PlayOnSteamButton appId={game.steamAppId} gameName={game.name} compact />
+                ) : null}
                 {isOwner && (
                   <button
                     type="button"

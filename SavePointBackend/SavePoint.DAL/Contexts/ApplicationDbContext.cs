@@ -56,6 +56,8 @@ namespace SavePoint.DAL.Contexts
             {
                 // Lets the clean-up job find old unconfirmed accounts without a table scan.
                 entity.HasIndex(u => new { u.EmailConfirmed, u.CreatedAt });
+                entity.Property(u => u.SteamId).HasMaxLength(20);
+                entity.HasIndex(u => u.SteamId).IsUnique();
             });
 
             modelBuilder.Entity<AdminAuditEntry>(entity =>
@@ -75,6 +77,7 @@ namespace SavePoint.DAL.Contexts
             {
                 entity.HasKey(g => g.Id);
                 entity.HasIndex(g => g.ExternalId).IsUnique();
+                entity.HasIndex(g => g.SteamAppId);
             });
 
             modelBuilder.Entity<Genre>(entity =>

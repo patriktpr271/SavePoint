@@ -8,6 +8,7 @@ import { coverSrc, formatLongDate, formatRating, handleCoverError, ratingText, r
 import { useTracking } from '../contexts/TrackingContext';
 import { useAuth } from '../contexts/AuthContext';
 import { requestSignIn } from '../lib/signInPrompt';
+import PlayOnSteamButton from './PlayOnSteamButton';
 
 interface GameDetailsModalProps {
   game: GameCardDto;
@@ -172,6 +173,7 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
 
           {/* Tracking: the main thing people come here to do */}
           <div className="mt-6 flex flex-wrap items-center gap-2">
+            {details.steamAppId ? <PlayOnSteamButton appId={details.steamAppId} gameName={details.name} /> : null}
             <button
               type="button"
               aria-pressed={status === 'want'}

@@ -17,6 +17,12 @@ namespace SavePoint.Entities.Users
 		/// <summary>When the account was created (UTC). Unconfirmed accounts are removed 48 hours after this.</summary>
 		public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+		/// <summary>Linked Steam account (SteamID64), set through "Sign in through Steam". One SavePoint account per Steam account.</summary>
+		public string? SteamId { get; set; }
+
+		/// <summary>When the Steam library was last imported (UTC).</summary>
+		public DateTime? SteamLastImportAt { get; set; }
+
 		// Navigation properties
 		public ICollection<Review> Reviews { get; set; } = new List<Review>();
 		public ICollection<UserList> UserLists { get; set; } = new List<UserList>();

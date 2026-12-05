@@ -1,4 +1,4 @@
-using IGDB;
+﻿using IGDB;
 using RestEase;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -27,7 +27,11 @@ namespace SavePoint.BusinessLogic.Services
 		private static readonly int[] POPULARITY_TYPES = new int[] { 1, 2, 5 };
 		private const string GAME_FIELDS =
 			"id,name,summary,cover.*,first_release_date,total_rating,genres,platforms," +
-			"involved_companies.company,involved_companies.developer,involved_companies.publisher";
+			"involved_companies.company,involved_companies.developer,involved_companies.publisher," +
+			"external_games.uid,external_games.external_game_source";
+
+		/// <summary>IGDB's external_game_source id for Steam.</summary>
+		private const int STEAM_SOURCE = 1;
 
 		/// <summary>Genres, platforms and companies keyed by IGDB id, for linking imported games to them.</summary>
 		private sealed record ReferenceData(
@@ -229,6 +233,70 @@ namespace SavePoint.BusinessLogic.Services
 			}
 
 			Console.WriteLine($"Rating backfill: set ratings for {totalUpdated} games");
+			return totalUpdated;
+		}
+
+		/// <summary>The game's Steam app id from its (expanded) external_games, if it has one.</summary>
+		private static int? SteamAppIdOf(IGDB.Models.Game game) =>
+			game.ExternalGames?.Values?
+				.Where(e => e?.ExternalGameSource?.Id == STEAM_SOURCE)
+				.Select(e => ParseAppId(e.Uid))
+				.FirstOrDefault(id => id != null);
+
+		private static int? ParseAppId(string? uid) =>
+			int.TryParse(uid, out var id) && id > 0 ? id : null;
+
+		/// <summary>
+		/// Steam app id per IGDB game id, from IGDB's external_games. Pass either IGDB game ids or Steam uids.
+		/// </summary>
+		private async Task<Dictionary<long, int>> QuerySteamExternalGamesAsync(string condition, int limit)
+		{
+			var rows = await WithRetry(() => _client.QueryAsync<IGDB.Models.ExternalGame>(
+				IGDBClient.Endpoints.ExternalGames,
+				$"fields game,uid; where external_game_source = {STEAM_SOURCE} & {condition}; limit {limit};"
+			));
+
+			var result = new Dictionary<long, int>();
+			foreach (var row in rows)
+			{
+				if (row?.Game?.Id is long gameId && ParseAppId(row.Uid) is int appId)
+					result.TryAdd(gameId, appId);
+			}
+			return result;
+		}
+
+		public async Task<int> BackfillSteamAppIdsAsync()
+		{
+			const int idsPerRequest = 500;
+
+			var externalIds = await _gameRepository.GetExternalIdsWithoutSteamAppIdAsync();
+			Console.WriteLine($"Steam app id backfill: {externalIds.Count} games have none");
+
+			var totalUpdated = 0;
+			foreach (var chunk in externalIds.Chunk(idsPerRequest))
+			{
+				// A game can have a few Steam entries (editions, demos); 500 ids can return more than 500 rows.
+				var appIds = await QuerySteamExternalGamesAsync($"game = ({string.Join(",", chunk)})", 500);
+				if (appIds.Count > 0)
+					totalUpdated += await _gameRepository.SetSteamAppIdsByExternalIdAsync(appIds);
+				await Task.Delay(300);
+			}
+
+			Console.WriteLine($"Steam app id backfill: set app ids for {totalUpdated} games");
+			return totalUpdated;
+		}
+
+		public async Task<int> LinkSteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds)
+		{
+			const int uidsPerRequest = 200;
+			var totalUpdated = 0;
+			foreach (var chunk in steamAppIds.Distinct().Chunk(uidsPerRequest))
+			{
+				var uids = string.Join(",", chunk.Select(id => $"\"{id}\""));
+				var appIds = await QuerySteamExternalGamesAsync($"uid = ({uids})", 500);
+				if (appIds.Count > 0)
+					totalUpdated += await _gameRepository.SetSteamAppIdsByExternalIdAsync(appIds);
+			}
 			return totalUpdated;
 		}
 
@@ -620,6 +688,7 @@ namespace SavePoint.BusinessLogic.Services
 				CoverUrl = coverUrl,
 				Rating = ToTenPointRating(game.TotalRating),
 				ReleaseDate = game.FirstReleaseDate?.UtcDateTime ?? DateTime.MinValue,
+				SteamAppId = SteamAppIdOf(game),
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow,
 				GameGenres = gameGenres,

@@ -1,4 +1,4 @@
-using SavePoint.Common.Dtos.Games;
+﻿using SavePoint.Common.Dtos.Games;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Dtos.Lookups;
 using SavePoint.Common.Dtos.Reviews;
@@ -25,6 +25,7 @@ namespace SavePoint.BusinessLogic.Mappings
             CoverUrl = game.CoverUrl,
             Rating = game.Rating,
             ReleaseDate = game.ReleaseDate,
+            SteamAppId = game.SteamAppId,
             // PopularityScore is set by the service where it applies.
         };
 
@@ -38,6 +39,7 @@ namespace SavePoint.BusinessLogic.Mappings
             CoverUrl = game.CoverUrl,
             Rating = game.Rating,
             ReleaseDate = game.ReleaseDate,
+            SteamAppId = game.SteamAppId,
             Summary = game.Summary,
             ReviewCount = game.Reviews.Count,
             AverageUserRating = game.Reviews.Count > 0 ? game.Reviews.Average(r => r.Rating) : 0.0,

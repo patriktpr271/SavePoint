@@ -1,4 +1,4 @@
-using SavePoint.BusinessLogic.Mappings;
+﻿using SavePoint.BusinessLogic.Mappings;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Exceptions;
@@ -255,10 +255,14 @@ namespace SavePoint.BusinessLogic.Services
 			return true;
 		}
 
-		private static readonly Dictionary<string, (string Name, string Description)> DefaultLists = new()
+		public const string SteamLibraryListType = "SteamLibrary";
+
+		private static readonly Dictionary<string, (string Name, string Description, bool IsPublic)> DefaultLists = new()
 		{
-			["WantToPlay"] = ("Want to Play", "Games I want to play in the future"),
-			["Finished"] = ("Finished", "Games I have completed"),
+			["WantToPlay"] = ("Want to Play", "Games I want to play in the future", true),
+			["Finished"] = ("Finished", "Games I have completed", true),
+			// Made on the first Steam import. Private: it mirrors what someone owns, which they may not want to show.
+			[SteamLibraryListType] = ("Steam library", "Games imported from my Steam account", false),
 		};
 
 		public async Task CreateDefaultListsForUserAsync(string userId)
@@ -284,12 +288,18 @@ namespace SavePoint.BusinessLogic.Services
 				Name = meta.Name,
 				Description = meta.Description,
 				UserId = userId,
-				IsPublic = true,
+				IsPublic = meta.IsPublic,
 				IsDefault = true,
 				DefaultListType = defaultListType,
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow
 			});
+		}
+
+		public async Task<Guid> GetOrCreateSteamLibraryListIdAsync(string userId)
+		{
+			var list = await EnsureDefaultListAsync(userId, SteamLibraryListType);
+			return list!.Id;
 		}
 
 		public async Task<UserListDto?> GetUserDefaultListAsync(string userId, string defaultListType, string? currentUserId = null)

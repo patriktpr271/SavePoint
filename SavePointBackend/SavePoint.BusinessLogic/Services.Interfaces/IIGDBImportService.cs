@@ -34,5 +34,17 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// Returns the number of games that got a rating.
 		/// </summary>
 		Task<int> BackfillMissingRatingsAsync();
+
+		/// <summary>
+		/// Fills in SteamAppId for games that don't have one, from IGDB's external games.
+		/// Returns the number of games that got an app id.
+		/// </summary>
+		Task<int> BackfillSteamAppIdsAsync();
+
+		/// <summary>
+		/// Looks up the given Steam app ids on IGDB and stores them on the matching games in the database.
+		/// Used by the Steam library import for games the backfill hasn't reached. Returns rows updated.
+		/// </summary>
+		Task<int> LinkSteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds);
 	}
 }

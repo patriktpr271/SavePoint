@@ -1,4 +1,5 @@
-using IGDB;
+﻿using IGDB;
+using SavePoint.Host.Services.Steam;
 
 namespace SavePoint.Host.Configuration
 {
@@ -20,6 +21,14 @@ namespace SavePoint.Host.Configuration
                     ?? throw new InvalidOperationException("IGDB:ClientSecret is not configured");
 
                 return new IGDBClient(clientId, clientSecret);
+            });
+
+            // Steam: "Sign in through Steam" needs nothing; library import needs a Web API key (Steam:ApiKey).
+            services.AddSingleton(new SteamOptions { ApiKey = configuration["Steam:ApiKey"] ?? string.Empty });
+            services.AddHttpClient<SteamClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("SavePoint");
             });
 
             return services;

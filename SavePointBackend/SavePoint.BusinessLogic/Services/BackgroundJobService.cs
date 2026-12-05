@@ -1,4 +1,4 @@
-using Hangfire;
+﻿using Hangfire;
 using Microsoft.Extensions.Logging;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -30,6 +30,7 @@ namespace SavePoint.BusinessLogic.Services
         private const string JOB_TYPE_BASE_DATA = "BaseData";
         private const string JOB_TYPE_FULL_SYNC = "FullDatabaseSync";
         private const string JOB_TYPE_RATING_BACKFILL = "RatingBackfill";
+        private const string JOB_TYPE_STEAM_APP_ID_BACKFILL = "SteamAppIdBackfill";
 
         public BackgroundJobService(
             IIGDBImportService importService,
@@ -127,6 +128,24 @@ namespace SavePoint.BusinessLogic.Services
             {
                 _logger.LogInformation("No successful rating backfill yet; enqueueing one");
                 _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillMissingRatings());
+            }
+
+            // 6. Steam app id backfill (for "Play on Steam" and Steam library import): same pattern.
+            //    New and updated games get their app id during the normal imports.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-steam-app-id-backfill",
+                "import",
+                service => service.BackfillSteamAppIds(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastSteamBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_STEAM_APP_ID_BACKFILL);
+            var steamRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_STEAM_APP_ID_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastSteamBackfill == null && !steamRecentlyStarted)
+            {
+                _logger.LogInformation("No successful Steam app id backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillSteamAppIds());
             }
 
             _logger.LogInformation("Recurring jobs setup completed successfully");
@@ -358,6 +377,35 @@ namespace SavePoint.BusinessLogic.Services
         /// Enqueued automatically at startup until it has succeeded once; can also be triggered
         /// from the Hangfire dashboard.
         /// </summary>
+        /// <summary>
+        /// One-time job: stores Steam app ids on games imported before they were requested from IGDB.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill Steam app ids")]
+        public async Task BackfillSteamAppIds()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_STEAM_APP_ID_BACKFILL);
+            try
+            {
+                var updated = 0;
+                await ExecuteImportStep(jobRun, "Steam app id backfill",
+                    async () => { updated = await _importService.BackfillSteamAppIdsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { SteamAppIdsSet = updated });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Steam app id backfill job {JobId} set app ids for {Count} games", jobRun.Id, updated);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Steam app id backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
         [AutomaticRetry(Attempts = 2)]
         [DisableConcurrentExecution(timeoutInSeconds: 30)] // never two at once: they'd hit IGDB's rate limit
         [DisplayName("Backfill missing game ratings")]

@@ -172,6 +172,7 @@ namespace SavePoint.DAL.Repositories
 				existing.CoverUrl = game.CoverUrl;
 				existing.Rating = game.Rating;
 				existing.ReleaseDate = game.ReleaseDate;
+				existing.SteamAppId = game.SteamAppId ?? existing.SteamAppId;
 				existing.UpdatedAt = DateTime.UtcNow;
 
 				// Update GameGenres
@@ -338,6 +339,49 @@ namespace SavePoint.DAL.Repositories
 
 			await _context.SaveChangesAsync();
 			return games.Count;
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutSteamAppIdAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && g.SteamAppId == null)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetSteamAppIdsByExternalIdAsync(IReadOnlyDictionary<long, int> steamAppIdsByExternalId)
+		{
+			var ids = steamAppIdsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			var now = DateTime.UtcNow;
+			foreach (var game in games)
+			{
+				game.SteamAppId = steamAppIdsByExternalId[game.ExternalId!.Value];
+				game.UpdatedAt = now;
+			}
+
+			await _context.SaveChangesAsync();
+			// Loaded only to update; don't keep them around for the rest of a long job or request.
+			foreach (var game in games)
+				_context.Entry(game).State = EntityState.Detached;
+			return games.Count;
+		}
+
+		public async Task<Dictionary<int, Guid>> GetIdsBySteamAppIdsAsync(IEnumerable<int> steamAppIds)
+		{
+			var ids = steamAppIds.Distinct().ToList();
+			var rows = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.SteamAppId.HasValue && ids.Contains(g.SteamAppId.Value))
+				.Select(g => new { AppId = g.SteamAppId!.Value, g.Id })
+				.ToListAsync();
+
+			return rows
+				.GroupBy(r => r.AppId)
+				.ToDictionary(grp => grp.Key, grp => grp.First().Id);
 		}
 
 		public async Task<Game?> GetByExternalIdAsync(long? externalId)
