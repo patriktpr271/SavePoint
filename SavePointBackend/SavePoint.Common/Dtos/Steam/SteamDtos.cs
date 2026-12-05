@@ -66,6 +66,7 @@ namespace SavePoint.Common.Dtos.Steam
     {
         public int AppId { get; set; }
         public int PlaytimeMinutes { get; set; }
+        public int Playtime2WeeksMinutes { get; set; }
         public DateTime? LastPlayedAt { get; set; }
     }
 
@@ -76,6 +77,56 @@ namespace SavePoint.Common.Dtos.Steam
         /// <summary>The app id the user owns: "Play" starts this one.</summary>
         public int SteamAppId { get; set; }
         public int PlaytimeMinutes { get; set; }
+        public int Playtime2WeeksMinutes { get; set; }
         public DateTime? LastPlayedAt { get; set; }
+        public int? AchievementsUnlocked { get; set; }
+        public int? AchievementsTotal { get; set; }
+    }
+
+    /// <summary>A player's achievement state for one game, as Steam reports it.</summary>
+    public class SteamPlayerAchievement
+    {
+        public string ApiName { get; set; } = string.Empty;
+        public bool Achieved { get; set; }
+        public DateTime? UnlockedAt { get; set; }
+    }
+
+    /// <summary>An achievement's definition (name, icons) from the game's schema.</summary>
+    public class SteamAchievementDefinition
+    {
+        public string ApiName { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? IconUrl { get; set; }
+        public string? IconGrayUrl { get; set; }
+        public bool Hidden { get; set; }
+    }
+
+    public class SteamAchievementDto
+    {
+        public string Name { get; set; } = string.Empty;
+        /// <summary>Null for hidden achievements that aren't unlocked yet.</summary>
+        public string? Description { get; set; }
+        public string? IconUrl { get; set; }
+        public bool Unlocked { get; set; }
+        public DateTime? UnlockedAt { get; set; }
+        /// <summary>Share of all Steam players who have it (0–100), if Steam reports it.</summary>
+        public double? GlobalPercent { get; set; }
+    }
+
+    /// <summary>The signed-in user's Steam stats for one game (game details window).</summary>
+    public class SteamGameStatsDto
+    {
+        public bool InLibrary { get; set; }
+        public int SteamAppId { get; set; }
+        public int PlaytimeMinutes { get; set; }
+        public int Playtime2WeeksMinutes { get; set; }
+        public DateTime? LastPlayedAt { get; set; }
+        public int? AchievementsUnlocked { get; set; }
+        public int? AchievementsTotal { get; set; }
+        /// <summary>Unlocked first (newest first), then locked by rarity. Empty when the game has none.</summary>
+        public List<SteamAchievementDto> Achievements { get; set; } = new();
+        /// <summary>True when Steam wouldn't give achievements (private profile or Steam unavailable).</summary>
+        public bool AchievementsUnavailable { get; set; }
     }
 }

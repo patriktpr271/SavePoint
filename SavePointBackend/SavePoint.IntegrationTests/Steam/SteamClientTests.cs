@@ -90,12 +90,14 @@ namespace SavePoint.IntegrationTests.Steam
         [Fact]
         public async Task OwnedGames_PublicLibrary_ReturnsAppIds()
         {
-            var (client, _) = Create("""{"response":{"game_count":2,"games":[{"appid":730,"playtime_forever":125,"rtime_last_played":1733400000},{"appid":570,"rtime_last_played":0}]}}""");
+            var (client, _) = Create("""{"response":{"game_count":2,"games":[{"appid":730,"playtime_forever":125,"playtime_2weeks":40,"rtime_last_played":1733400000},{"appid":570,"rtime_last_played":0}]}}""");
 
             var games = (await client.GetOwnedGamesAsync(SteamId))!;
 
             games.Select(g => g.AppId).Should().Equal(730, 570);
             games[0].PlaytimeMinutes.Should().Be(125);
+            games[0].Playtime2WeeksMinutes.Should().Be(40);
+            games[1].Playtime2WeeksMinutes.Should().Be(0);
             games[0].LastPlayedAt.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1733400000).UtcDateTime);
             games[1].LastPlayedAt.Should().BeNull();
         }
@@ -185,6 +187,61 @@ namespace SavePoint.IntegrationTests.Steam
             var act = () => Client(HttpStatusCode.OK, "", HttpStatusCode.TooManyRequests).GetAppDetailsAsync(620);
 
             await act.Should().ThrowAsync<SavePoint.BusinessLogic.Services.Interfaces.SteamRateLimitedException>();
+        }
+    }
+}
+
+namespace SavePoint.IntegrationTests.Steam
+{
+    public class SteamAchievementsClientTests
+    {
+        private sealed class Handler : HttpMessageHandler
+        {
+            private readonly HttpStatusCode _status;
+            private readonly string _body;
+            public Handler(HttpStatusCode status, string body) { _status = status; _body = body; }
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+                Task.FromResult(new HttpResponseMessage(_status) { Content = new StringContent(_body) });
+        }
+
+        private static SteamClient Client(string body, HttpStatusCode status = HttpStatusCode.OK) =>
+            new(new HttpClient(new Handler(status, body)), new SteamOptions { ApiKey = "key" });
+
+        [Fact]
+        public async Task PlayerAchievements_AreRead()
+        {
+            var result = await Client("""{"playerstats":{"success":true,"achievements":[{"apiname":"A","achieved":1,"unlocktime":1700000000},{"apiname":"B","achieved":0,"unlocktime":0}]}}""")
+                .GetPlayerAchievementsAsync("1", 10);
+
+            result.Status.Should().Be(SavePoint.BusinessLogic.Services.Interfaces.SteamAchievementsStatus.Ok);
+            result.Achievements.Should().HaveCount(2);
+            result.Achievements[0].Achieved.Should().BeTrue();
+            result.Achievements[0].UnlockedAt.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1700000000).UtcDateTime);
+            result.Achievements[1].UnlockedAt.Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData(HttpStatusCode.BadRequest, """{"playerstats":{"error":"Requested app has no stats","success":false}}""", "NoAchievements")]
+        [InlineData(HttpStatusCode.Forbidden, """{"playerstats":{"error":"Profile is not public","success":false}}""", "Private")]
+        [InlineData(HttpStatusCode.OK, """{"playerstats":{"success":true}}""", "NoAchievements")]
+        [InlineData(HttpStatusCode.TooManyRequests, "<html>slow down</html>", "Unavailable")]
+        public async Task PlayerAchievements_ErrorsMapToStatus(HttpStatusCode status, string body, string expected)
+        {
+            var result = await Client(body, status).GetPlayerAchievementsAsync("1", 10);
+
+            result.Status.ToString().Should().Be(expected);
+        }
+
+        [Fact]
+        public async Task Schema_AndPercentages_AreRead()
+        {
+            var schema = await Client("""{"game":{"availableGameStats":{"achievements":[{"name":"A","displayName":"Alpha","hidden":1,"description":"d","icon":"i.jpg","icongray":"g.jpg"}]}}}""")
+                .GetAchievementSchemaAsync(10);
+            var percents = await Client("""{"achievementpercentages":{"achievements":[{"name":"A","percent":"12.5"},{"name":"B","percent":3.25}]}}""")
+                .GetGlobalAchievementPercentagesAsync(10);
+
+            schema.Should().ContainSingle().Which.Should().Match<SavePoint.Common.Dtos.Steam.SteamAchievementDefinition>(a => a.DisplayName == "Alpha" && a.Hidden && a.IconGrayUrl == "g.jpg");
+            percents.Should().BeEquivalentTo(new Dictionary<string, double> { ["A"] = 12.5, ["B"] = 3.25 });
         }
     }
 }

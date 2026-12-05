@@ -26,7 +26,7 @@ namespace SavePoint.Host.Services.Steam
     /// The two Steam calls SavePoint makes: "Sign in through Steam" (OpenID 2.0) and reading a library
     /// (IPlayerService/GetOwnedGames).
     /// </summary>
-    public partial class SteamClient : ISteamStoreClient
+    public partial class SteamClient : ISteamStoreClient, ISteamStatsClient
     {
         public const string OpenIdEndpoint = "https://steamcommunity.com/openid/login";
         private const string OpenIdNs = "http://specs.openid.net/auth/2.0";
@@ -108,6 +108,140 @@ namespace SavePoint.Host.Services.Steam
             var portrait = $"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_600x900.jpg";
             details.CoverUrl = await ExistsAsync(portrait, ct) ? portrait : Str(data, "header_image");
             return details;
+        }
+
+        // ---- Achievements (ISteamStatsClient) -------------------------------------------------
+
+        public async Task<SteamAchievementsResult> GetPlayerAchievementsAsync(string steamId, int appId, CancellationToken ct = default)
+        {
+            var none = Array.Empty<SteamPlayerAchievement>();
+            if (!_options.ImportAvailable)
+                return new(SteamAchievementsStatus.Unavailable, none);
+
+            var url = QueryHelpers.AddQueryString("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/", new Dictionary<string, string?>
+            {
+                ["key"] = _options.ApiKey,
+                ["steamid"] = steamId,
+                ["appid"] = appId.ToString(CultureInfo.InvariantCulture),
+            });
+
+            try
+            {
+                using var response = await _http.GetAsync(url, ct);
+                // Steam answers errors with 400/403 and a JSON body saying why.
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                if (!doc.RootElement.TryGetProperty("playerstats", out var stats))
+                    return new(SteamAchievementsStatus.Unavailable, none);
+
+                var success = stats.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
+                if (!success)
+                {
+                    var error = Str(stats, "error") ?? string.Empty;
+                    if (error.Contains("no stats", StringComparison.OrdinalIgnoreCase))
+                        return new(SteamAchievementsStatus.NoAchievements, none);
+                    if (error.Contains("not public", StringComparison.OrdinalIgnoreCase) || response.StatusCode == HttpStatusCode.Forbidden)
+                        return new(SteamAchievementsStatus.Private, none);
+                    return new(SteamAchievementsStatus.Unavailable, none);
+                }
+
+                if (!stats.TryGetProperty("achievements", out var list) || list.ValueKind != JsonValueKind.Array)
+                    return new(SteamAchievementsStatus.NoAchievements, none);
+
+                var achievements = list.EnumerateArray()
+                    .Select(a => new SteamPlayerAchievement
+                    {
+                        ApiName = Str(a, "apiname") ?? string.Empty,
+                        Achieved = a.TryGetProperty("achieved", out var got) && got.TryGetInt32(out var g) && g == 1,
+                        UnlockedAt = a.TryGetProperty("unlocktime", out var t) && t.TryGetInt64(out var unix) && unix > 0
+                            ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
+                            : null,
+                    })
+                    .Where(a => a.ApiName.Length > 0)
+                    .ToList();
+                return new(achievements.Count == 0 ? SteamAchievementsStatus.NoAchievements : SteamAchievementsStatus.Ok, achievements);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                return new(SteamAchievementsStatus.Unavailable, none);
+            }
+        }
+
+        public async Task<IReadOnlyList<SteamAchievementDefinition>> GetAchievementSchemaAsync(int appId, CancellationToken ct = default)
+        {
+            if (!_options.ImportAvailable)
+                return Array.Empty<SteamAchievementDefinition>();
+
+            var url = QueryHelpers.AddQueryString("https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/", new Dictionary<string, string?>
+            {
+                ["key"] = _options.ApiKey,
+                ["appid"] = appId.ToString(CultureInfo.InvariantCulture),
+                ["l"] = "english",
+            });
+
+            try
+            {
+                using var response = await _http.GetAsync(url, ct);
+                if (!response.IsSuccessStatusCode)
+                    return Array.Empty<SteamAchievementDefinition>();
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                if (!doc.RootElement.TryGetProperty("game", out var game)
+                    || !game.TryGetProperty("availableGameStats", out var available)
+                    || !available.TryGetProperty("achievements", out var list)
+                    || list.ValueKind != JsonValueKind.Array)
+                    return Array.Empty<SteamAchievementDefinition>();
+
+                return list.EnumerateArray()
+                    .Select(a => new SteamAchievementDefinition
+                    {
+                        ApiName = Str(a, "name") ?? string.Empty,
+                        DisplayName = Str(a, "displayName") ?? Str(a, "name") ?? string.Empty,
+                        Description = Str(a, "description"),
+                        IconUrl = Str(a, "icon"),
+                        IconGrayUrl = Str(a, "icongray"),
+                        Hidden = a.TryGetProperty("hidden", out var h) && h.TryGetInt32(out var hidden) && hidden == 1,
+                    })
+                    .Where(a => a.ApiName.Length > 0)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+                return Array.Empty<SteamAchievementDefinition>();
+            }
+        }
+
+        public async Task<IReadOnlyDictionary<string, double>> GetGlobalAchievementPercentagesAsync(int appId, CancellationToken ct = default)
+        {
+            var url = $"https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid={appId}";
+            var result = new Dictionary<string, double>();
+            try
+            {
+                using var response = await _http.GetAsync(url, ct);
+                if (!response.IsSuccessStatusCode)
+                    return result;
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                if (!doc.RootElement.TryGetProperty("achievementpercentages", out var root)
+                    || !root.TryGetProperty("achievements", out var list)
+                    || list.ValueKind != JsonValueKind.Array)
+                    return result;
+
+                foreach (var a in list.EnumerateArray())
+                {
+                    if (Str(a, "name") is not string name || !a.TryGetProperty("percent", out var p))
+                        continue;
+                    // Steam sends the percentage as a number or as a string, depending on the version.
+                    if (p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out var number))
+                        result[name] = number;
+                    else if (p.ValueKind == JsonValueKind.String && double.TryParse(p.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                        result[name] = parsed;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+            {
+            }
+            return result;
         }
 
         private async Task<bool> ExistsAsync(string url, CancellationToken ct)
@@ -241,6 +375,7 @@ namespace SavePoint.Host.Services.Steam
                     {
                         AppId = g.TryGetProperty("appid", out var id) && id.TryGetInt32(out var appId) ? appId : 0,
                         PlaytimeMinutes = g.TryGetProperty("playtime_forever", out var p) && p.TryGetInt32(out var minutes) ? minutes : 0,
+                        Playtime2WeeksMinutes = g.TryGetProperty("playtime_2weeks", out var p2) && p2.TryGetInt32(out var recent) ? recent : 0,
                         // 0 means never played.
                         LastPlayedAt = g.TryGetProperty("rtime_last_played", out var t) && t.TryGetInt64(out var unix) && unix > 0
                             ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime

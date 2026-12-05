@@ -1,4 +1,4 @@
-using SavePoint.Entities.Steam;
+﻿using SavePoint.Entities.Steam;
 
 namespace SavePoint.DAL.Repositories.Interfaces
 {
@@ -16,7 +16,16 @@ namespace SavePoint.DAL.Repositories.Interfaces
 
         Task DeleteForUserAsync(string userId);
 
+        /// <summary>The user's library entry for one game, if they own it.</summary>
+        Task<SteamLibraryGame?> GetEntryAsync(string userId, Guid gameId);
+
+        /// <summary>Stores achievement counts (unlocked, total) on the user's entries, by owned app id.</summary>
+        Task SetAchievementCountsAsync(string userId, IReadOnlyDictionary<int, (int Unlocked, int Total)> countsByAppId);
+
         /// <summary>Whether the account still exists and still has a Steam account linked.</summary>
         Task<bool> IsLinkedAsync(string userId);
+
+        /// <summary>The linked SteamID64, or null when not linked (or the account is gone).</summary>
+        Task<string?> GetSteamIdAsync(string userId);
     }
 }

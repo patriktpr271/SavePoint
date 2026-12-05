@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using Hangfire;
 using SavePoint.Common.Dtos.Steam;
 
@@ -27,5 +27,17 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 
         /// <summary>Removes the user's Steam library (on unlink).</summary>
         Task ClearLibraryAsync(string userId);
+
+        /// <summary>
+        /// Background job: reads achievement counts from Steam for library games not checked yet or played
+        /// since the last check. Queued after each import and after missing games are added.
+        /// </summary>
+        [Queue("import")]
+        [AutomaticRetry(Attempts = 1)]
+        [DisplayName("Refresh Steam achievement counts for a user")]
+        Task RefreshAchievementsAsync(string userId);
+
+        /// <summary>The user's playtime and achievements for one game, read live from Steam. Null if not linked.</summary>
+        Task<SteamGameStatsDto?> GetGameStatsAsync(string userId, Guid gameId, CancellationToken ct = default);
     }
 }

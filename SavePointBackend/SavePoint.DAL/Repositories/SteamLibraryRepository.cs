@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SavePoint.DAL.Contexts;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Steam;
@@ -42,6 +42,7 @@ namespace SavePoint.DAL.Repositories
                     {
                         kept.SteamAppId = entry.SteamAppId;
                         kept.PlaytimeMinutes = entry.PlaytimeMinutes;
+                        kept.Playtime2WeeksMinutes = entry.Playtime2WeeksMinutes;
                         kept.LastPlayedAt = entry.LastPlayedAt;
                     }
                     continue;
@@ -51,6 +52,7 @@ namespace SavePoint.DAL.Repositories
                 {
                     row.SteamAppId = entry.SteamAppId;
                     row.PlaytimeMinutes = entry.PlaytimeMinutes;
+                    row.Playtime2WeeksMinutes = entry.Playtime2WeeksMinutes;
                     row.LastPlayedAt = entry.LastPlayedAt;
                     row.UpdatedAt = now;
                 }
@@ -63,6 +65,7 @@ namespace SavePoint.DAL.Repositories
                         GameId = entry.GameId,
                         SteamAppId = entry.SteamAppId,
                         PlaytimeMinutes = entry.PlaytimeMinutes,
+                        Playtime2WeeksMinutes = entry.Playtime2WeeksMinutes,
                         LastPlayedAt = entry.LastPlayedAt,
                         CreatedAt = now,
                         UpdatedAt = now,
@@ -80,9 +83,40 @@ namespace SavePoint.DAL.Repositories
             return added;
         }
 
+        public async Task<SteamLibraryGame?> GetEntryAsync(string userId, Guid gameId)
+        {
+            return await _context.SteamLibraryGames.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.UserId == userId && s.GameId == gameId);
+        }
+
+        public async Task SetAchievementCountsAsync(string userId, IReadOnlyDictionary<int, (int Unlocked, int Total)> countsByAppId)
+        {
+            if (countsByAppId.Count == 0)
+                return;
+            var appIds = countsByAppId.Keys.ToList();
+            var rows = await _context.SteamLibraryGames
+                .Where(s => s.UserId == userId && appIds.Contains(s.SteamAppId))
+                .ToListAsync();
+            var now = DateTime.UtcNow;
+            foreach (var row in rows)
+            {
+                var (unlocked, total) = countsByAppId[row.SteamAppId];
+                row.AchievementsUnlocked = unlocked;
+                row.AchievementsTotal = total;
+                row.AchievementsCheckedAt = now;
+            }
+            await _context.SaveChangesAsync();
+            _context.ChangeTracker.Clear();
+        }
+
         public async Task DeleteForUserAsync(string userId)
         {
             await _context.SteamLibraryGames.Where(s => s.UserId == userId).ExecuteDeleteAsync();
+        }
+
+        public async Task<string?> GetSteamIdAsync(string userId)
+        {
+            return await _context.Users.Where(u => u.Id == userId).Select(u => u.SteamId).FirstOrDefaultAsync();
         }
 
         public async Task<bool> IsLinkedAsync(string userId)

@@ -150,6 +150,18 @@ namespace SavePoint.Host.Controllers
             return await _library.GetLibraryAsync(user.Id);
         }
 
+        /// <summary>
+        /// The user's Steam stats for one game (playtime and achievements, read live from Steam).
+        /// { inLibrary: false } when Steam isn't linked or they don't own it.
+        /// </summary>
+        [HttpGet("games/{gameId:guid}")]
+        public async Task<ActionResult<SteamGameStatsDto>> GetGameStats(Guid gameId, CancellationToken ct)
+        {
+            var user = await CurrentUserAsync();
+            var stats = await _library.GetGameStatsAsync(user.Id, gameId, ct);
+            return stats ?? new SteamGameStatsDto { InLibrary = false };
+        }
+
         /// <summary>Removes the link and the imported library.</summary>
         [HttpDelete("link")]
         public async Task<IActionResult> Unlink()

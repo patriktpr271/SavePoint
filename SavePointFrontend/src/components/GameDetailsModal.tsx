@@ -9,6 +9,7 @@ import { useTracking } from '../contexts/TrackingContext';
 import { useAuth } from '../contexts/AuthContext';
 import { requestSignIn } from '../lib/signInPrompt';
 import PlayOnSteamButton from './PlayOnSteamButton';
+import SteamStatsSection from './SteamStatsSection';
 
 interface GameDetailsModalProps {
   game: GameCardDto;
@@ -97,6 +98,7 @@ const AddToList: React.FC<{ game: GameCardDto }> = ({ game }) => {
 };
 
 const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClose }) => {
+  const { user } = useAuth();
   const [gameDetails, setGameDetails] = useState<GameDetailDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -278,6 +280,8 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
             </dl>
           </div>
         )}
+
+        {nameKnown && user && <SteamStatsSection key={`steam-${game.id}`} gameId={game.id} />}
 
         {nameKnown && (
           <div className="mt-10 border-t border-base-300 pt-8">

@@ -1,19 +1,68 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import GameCard from '../components/GameCard';
 import { useAuth } from '../contexts/AuthContext';
 import { GameCardDto, PagedResult } from '../interfaces/types';
 import { errorText, postJson } from '../lib/accountApi';
-import { LINK_OUTCOMES, SteamImportResult, SteamLibraryEntry, SteamStatus, formatPlaytime, parseUtc } from '../lib/steamApi';
+import {
+  LINK_OUTCOMES,
+  SteamImportResult,
+  SteamLibraryEntry,
+  SteamStatus,
+  achievementPercent,
+  formatHours,
+  formatPlaytime,
+  parseUtc,
+} from '../lib/steamApi';
 import { apiUrl } from '../services/apiBase';
 
 type Notice = { ok: boolean; text: string };
 
 const GRID = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
-/** After an import that left games for the background job, look again at these moments (ms). */
+/** After an import, background jobs add missing games and achievement counts: look again at these moments (ms). */
 const RECHECK_AFTER = [20_000, 60_000, 150_000];
+
+const RECENT_LIMIT = 6;
+
+type SortKey = 'recent' | 'playtime' | 'name' | 'achievements';
+
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'recent', label: 'Recently played' },
+  { key: 'playtime', label: 'Most played' },
+  { key: 'achievements', label: 'Achievements completed' },
+  { key: 'name', label: 'Name (A–Z)' },
+];
+
+const lastPlayed = (e: SteamLibraryEntry) => (e.lastPlayedAt ? parseUtc(e.lastPlayedAt).getTime() : 0);
+const byName = (a: SteamLibraryEntry, b: SteamLibraryEntry) => a.game.name.localeCompare(b.game.name);
+
+const sortEntries = (entries: SteamLibraryEntry[], key: SortKey): SteamLibraryEntry[] => {
+  const list = [...entries];
+  switch (key) {
+    case 'playtime':
+      return list.sort((a, b) => b.playtimeMinutes - a.playtimeMinutes || byName(a, b));
+    case 'name':
+      return list.sort(byName);
+    case 'achievements':
+      // Games without achievements (or not read yet) go last.
+      return list.sort((a, b) => {
+        const pa = achievementPercent(a.achievementsUnlocked, a.achievementsTotal) ?? -1;
+        const pb = achievementPercent(b.achievementsUnlocked, b.achievementsTotal) ?? -1;
+        return pb - pa || b.playtimeMinutes - a.playtimeMinutes || byName(a, b);
+      });
+    default:
+      return list.sort((a, b) => lastPlayed(b) - lastPlayed(a) || b.playtimeMinutes - a.playtimeMinutes || byName(a, b));
+  }
+};
+
+/** Card line under the title: playtime, plus achievements when the game has them. */
+const cardDetail = (e: SteamLibraryEntry, recent = false) => {
+  const time = recent ? `${formatHours(e.playtime2WeeksMinutes)} past 2 weeks` : formatPlaytime(e.playtimeMinutes);
+  const pct = achievementPercent(e.achievementsUnlocked, e.achievementsTotal);
+  return pct == null ? time : `${time} · ${pct}% achievements`;
+};
 
 const formatWhen = (iso: string) =>
   parseUtc(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -84,6 +133,8 @@ const SteamLibraryPage: React.FC = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
   const rechecks = useRef<number[]>([]);
+  const sortParam = searchParams.get('sort');
+  const sort: SortKey = SORTS.some((o) => o.key === sortParam) ? (sortParam as SortKey) : 'recent';
 
   const loadStatus = useCallback(async () => {
     const response = await fetch('/api/steam', { credentials: 'include' });
@@ -147,7 +198,7 @@ const SteamLibraryPage: React.FC = () => {
       });
       await Promise.all([loadStatus(), loadLibrary()]);
       rechecks.current.forEach((t) => window.clearTimeout(t));
-      rechecks.current = lookingUp > 0 ? RECHECK_AFTER.map((ms) => window.setTimeout(loadLibrary, ms)) : [];
+      rechecks.current = RECHECK_AFTER.map((ms) => window.setTimeout(loadLibrary, ms));
     });
 
   const unlink = () =>
@@ -161,6 +212,26 @@ const SteamLibraryPage: React.FC = () => {
       await loadStatus();
       setNotice({ ok: true, text: 'Steam unlinked and your library removed from SavePoint.' });
     });
+
+  const games = useMemo(() => library ?? [], [library]);
+  const sorted = useMemo(() => sortEntries(games, sort), [games, sort]);
+  const recent = useMemo(
+    () =>
+      games
+        .filter((e) => e.playtime2WeeksMinutes > 0)
+        .sort((a, b) => b.playtime2WeeksMinutes - a.playtime2WeeksMinutes)
+        .slice(0, RECENT_LIMIT),
+    [games],
+  );
+  // Steam sends 0 minutes for everything when "Always keep my total playtime private" is ticked.
+  const playtimeHidden = games.length > 0 && games.every((e) => e.playtimeMinutes === 0);
+
+  const setSort = (key: SortKey) => {
+    const next = new URLSearchParams(searchParams);
+    if (key === 'recent') next.delete('sort');
+    else next.set('sort', key);
+    setSearchParams(next, { replace: true });
+  };
 
   if (authLoading || (user && !status)) {
     return (
@@ -180,7 +251,6 @@ const SteamLibraryPage: React.FC = () => {
   }
 
   const linked = status?.linked ?? false;
-  const games = library ?? [];
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8">
@@ -225,14 +295,53 @@ const SteamLibraryPage: React.FC = () => {
             <p className="mt-6 text-sm text-muted">Library import isn’t set up on this server yet.</p>
           )}
 
+          {playtimeHidden && status?.lastImportAt && (
+            <p className="mt-6 max-w-2xl text-sm text-base-content/75">
+              Steam reported no playtime for any of your games. If you’ve played them, open Steam’s privacy settings and
+              untick “Always keep my total playtime private” under Game details, then import again.
+            </p>
+          )}
+
+          {recent.length > 0 && (
+            <section aria-labelledby="steam-recent" className="mt-10">
+              <h2 id="steam-recent" className="mb-5 text-xl font-bold sm:text-2xl">Recently played</h2>
+              <ul className={GRID}>
+                {recent.map((entry) => (
+                  <li key={entry.game.id}>
+                    <GameCard game={entry.game} playAppId={entry.steamAppId} detail={cardDetail(entry, true)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {games.length > 0 ? (
-            <ul className={`mt-8 ${GRID}`}>
-              {games.map((entry) => (
-                <li key={entry.game.id}>
-                  <GameCard game={entry.game} playAppId={entry.steamAppId} detail={formatPlaytime(entry.playtimeMinutes)} />
-                </li>
-              ))}
-            </ul>
+            <section aria-labelledby="steam-all" className="mt-12">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                <h2 id="steam-all" className="text-xl font-bold sm:text-2xl">All games</h2>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="text-muted">Sort by</span>
+                  <select
+                    className="select select-sm w-auto"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                  >
+                    {SORTS.map((o) => (
+                      <option key={o.key} value={o.key}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <ul className={GRID}>
+                {sorted.map((entry) => (
+                  <li key={entry.game.id}>
+                    <GameCard game={entry.game} playAppId={entry.steamAppId} detail={cardDetail(entry)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : (
             <div className="mt-8 flex max-w-xl flex-col items-start gap-2 border-l-2 border-base-300 py-2 pl-5">
               <p className="text-xl font-bold [font-stretch:75%]">No games here yet</p>

@@ -720,6 +720,15 @@ namespace SavePoint.DAL.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AchievementsCheckedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("AchievementsTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AchievementsUnlocked")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -728,6 +737,9 @@ namespace SavePoint.DAL.Migrations
 
                     b.Property<DateTime?>("LastPlayedAt")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Playtime2WeeksMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<int>("PlaytimeMinutes")
                         .HasColumnType("integer");

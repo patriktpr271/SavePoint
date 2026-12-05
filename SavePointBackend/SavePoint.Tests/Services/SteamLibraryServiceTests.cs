@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
@@ -19,14 +19,16 @@ namespace SavePoint.Tests.Services
         private readonly Mock<IIGDBImportService> _igdb = new();
         private readonly Mock<IBackgroundJobClient> _jobs = new();
         private readonly Mock<ISteamStoreImportService> _steamStore = new();
+        private readonly Mock<ISteamStatsClient> _stats = new();
         private readonly SteamLibraryService _service;
         private List<SteamLibraryGame> _synced = new();
         private bool? _removedMissing;
 
         public SteamLibraryServiceTests()
         {
+            SteamLibraryService.DelayBetweenAchievementChecks = TimeSpan.Zero;
             _service = new SteamLibraryService(_games.Object, _library.Object, _igdb.Object, _jobs.Object, _steamStore.Object,
-                NullLogger<SteamLibraryService>.Instance);
+                _stats.Object, NullLogger<SteamLibraryService>.Instance);
             _library.Setup(r => r.SyncAsync("u1", It.IsAny<IReadOnlyCollection<SteamLibraryGame>>(), It.IsAny<bool>()))
                 .Callback((string _, IReadOnlyCollection<SteamLibraryGame> e, bool remove) => { _synced = e.ToList(); _removedMissing = remove; })
                 .ReturnsAsync((string _, IReadOnlyCollection<SteamLibraryGame> e, bool _) => e.Count);
@@ -48,7 +50,9 @@ namespace SavePoint.Tests.Services
             _removedMissing.Should().BeTrue();
             _synced.Single(e => e.GameId == g1).PlaytimeMinutes.Should().Be(90);
             _igdb.Verify(s => s.LinkSteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()), Times.Never);
-            _jobs.Verify(j => j.Create(It.IsAny<Job>(), It.IsAny<IState>()), Times.Never);
+            // Only the achievements refresh is queued: nothing is missing.
+            _jobs.Verify(j => j.Create(It.Is<Job>(job => job.Method.Name == nameof(ISteamLibraryService.ImportMissingGamesAsync)), It.IsAny<IState>()), Times.Never);
+            _jobs.Verify(j => j.Create(It.Is<Job>(job => job.Method.Name == nameof(ISteamLibraryService.RefreshAchievementsAsync)), It.IsAny<IState>()), Times.Once);
         }
 
         [Fact]
@@ -124,6 +128,87 @@ namespace SavePoint.Tests.Services
             await _service.ImportMissingGamesAsync("gone", new[] { Owned(98) });
 
             _igdb.Verify(s => s.ImportGamesBySteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()), Times.Never);
+        }
+    
+        private static SteamPlayerAchievement Ach(string name, bool got, long? unix = null) =>
+            new() { ApiName = name, Achieved = got, UnlockedAt = unix.HasValue ? DateTimeOffset.FromUnixTimeSeconds(unix.Value).UtcDateTime : null };
+
+        [Fact]
+        public async Task RefreshAchievements_ChecksDueGamesAndStoresCounts()
+        {
+            var checkedLongAgo = DateTime.UtcNow.AddDays(-30);
+            _library.Setup(r => r.GetSteamIdAsync("u1")).ReturnsAsync("steam1");
+            _library.Setup(r => r.GetForUserAsync("u1")).ReturnsAsync(new List<SteamLibraryGame>
+            {
+                new() { SteamAppId = 1 },                                                     // never checked
+                new() { SteamAppId = 2, AchievementsCheckedAt = checkedLongAgo, LastPlayedAt = DateTime.UtcNow }, // played since
+                new() { SteamAppId = 3, AchievementsCheckedAt = DateTime.UtcNow },            // up to date
+            });
+            _stats.Setup(s => s.GetPlayerAchievementsAsync("steam1", 1, default))
+                .ReturnsAsync(new SteamAchievementsResult(SteamAchievementsStatus.Ok, new[] { Ach("a", true), Ach("b", false) }));
+            _stats.Setup(s => s.GetPlayerAchievementsAsync("steam1", 2, default))
+                .ReturnsAsync(new SteamAchievementsResult(SteamAchievementsStatus.NoAchievements, Array.Empty<SteamPlayerAchievement>()));
+            IReadOnlyDictionary<int, (int, int)>? stored = null;
+            _library.Setup(r => r.SetAchievementCountsAsync("u1", It.IsAny<IReadOnlyDictionary<int, (int, int)>>()))
+                .Callback((string _, IReadOnlyDictionary<int, (int, int)> c) => stored = c).Returns(Task.CompletedTask);
+
+            await _service.RefreshAchievementsAsync("u1");
+
+            stored.Should().BeEquivalentTo(new Dictionary<int, (int, int)> { [1] = (1, 2), [2] = (0, 0) });
+            _stats.Verify(s => s.GetPlayerAchievementsAsync("steam1", 3, default), Times.Never);
+        }
+
+        [Fact]
+        public async Task RefreshAchievements_PrivateProfile_StopsAsking()
+        {
+            _library.Setup(r => r.GetSteamIdAsync("u1")).ReturnsAsync("steam1");
+            _library.Setup(r => r.GetForUserAsync("u1")).ReturnsAsync(new List<SteamLibraryGame> { new() { SteamAppId = 1 }, new() { SteamAppId = 2 } });
+            _stats.Setup(s => s.GetPlayerAchievementsAsync("steam1", 1, default))
+                .ReturnsAsync(new SteamAchievementsResult(SteamAchievementsStatus.Private, Array.Empty<SteamPlayerAchievement>()));
+
+            await _service.RefreshAchievementsAsync("u1");
+
+            _stats.Verify(s => s.GetPlayerAchievementsAsync("steam1", 2, default), Times.Never);
+        }
+
+        [Fact]
+        public async Task GameStats_CombinesPlayerSchemaAndRarity_HidingSecretOnes()
+        {
+            var gameId = Guid.NewGuid();
+            _library.Setup(r => r.GetSteamIdAsync("u1")).ReturnsAsync("steam1");
+            _library.Setup(r => r.GetEntryAsync("u1", gameId)).ReturnsAsync(new SteamLibraryGame { GameId = gameId, SteamAppId = 7, PlaytimeMinutes = 600 });
+            _stats.Setup(s => s.GetPlayerAchievementsAsync("steam1", 7, default)).ReturnsAsync(new SteamAchievementsResult(
+                SteamAchievementsStatus.Ok, new[] { Ach("old", true, 1_700_000_000), Ach("new", true, 1_730_000_000), Ach("secret", false), Ach("common", false) }));
+            _stats.Setup(s => s.GetAchievementSchemaAsync(7, default)).ReturnsAsync(new List<SteamAchievementDefinition>
+            {
+                new() { ApiName = "old", DisplayName = "First steps", IconUrl = "i/old.jpg" },
+                new() { ApiName = "new", DisplayName = "Champion", IconUrl = "i/new.jpg" },
+                new() { ApiName = "secret", DisplayName = "Spoiler", Description = "Beat the twist", Hidden = true, IconGrayUrl = "i/secret_g.jpg" },
+                new() { ApiName = "common", DisplayName = "Tourist", IconGrayUrl = "i/common_g.jpg" },
+            });
+            _stats.Setup(s => s.GetGlobalAchievementPercentagesAsync(7, default))
+                .ReturnsAsync(new Dictionary<string, double> { ["common"] = 80.04, ["secret"] = 3.2 });
+
+            var stats = await _service.GetGameStatsAsync("u1", gameId);
+
+            stats!.InLibrary.Should().BeTrue();
+            stats.AchievementsUnlocked.Should().Be(2);
+            stats.AchievementsTotal.Should().Be(4);
+            stats.Achievements.Select(a => a.Name).Should().Equal("Champion", "First steps", "Tourist", "Hidden achievement");
+            stats.Achievements[2].GlobalPercent.Should().Be(80.0);
+            stats.Achievements[3].Description.Should().BeNull();
+            stats.Achievements[3].IconUrl.Should().Be("i/secret_g.jpg");
+        }
+
+        [Fact]
+        public async Task GameStats_NotOwned_SaysSo()
+        {
+            _library.Setup(r => r.GetSteamIdAsync("u1")).ReturnsAsync("steam1");
+
+            var stats = await _service.GetGameStatsAsync("u1", Guid.NewGuid());
+
+            stats!.InLibrary.Should().BeFalse();
+            _stats.Verify(s => s.GetPlayerAchievementsAsync(It.IsAny<string>(), It.IsAny<int>(), default), Times.Never);
         }
     }
 }

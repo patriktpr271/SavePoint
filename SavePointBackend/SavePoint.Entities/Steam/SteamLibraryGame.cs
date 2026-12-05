@@ -1,4 +1,4 @@
-using SavePoint.Entities.Games;
+﻿using SavePoint.Entities.Games;
 using SavePoint.Entities.Users;
 
 namespace SavePoint.Entities.Steam
@@ -18,7 +18,19 @@ namespace SavePoint.Entities.Steam
         /// <summary>Total playtime Steam reports, in minutes.</summary>
         public int PlaytimeMinutes { get; set; }
 
+        /// <summary>Playtime in the last two weeks, in minutes.</summary>
+        public int Playtime2WeeksMinutes { get; set; }
+
         /// <summary>When Steam says the game was last played (UTC), if ever.</summary>
         public DateTime? LastPlayedAt { get; set; }
+
+        /// <summary>Achievements unlocked; null until checked (or the game has none).</summary>
+        public int? AchievementsUnlocked { get; set; }
+
+        /// <summary>Achievements the game has; null until checked, 0 when it has none.</summary>
+        public int? AchievementsTotal { get; set; }
+
+        /// <summary>When the achievement counts were last read from Steam (UTC).</summary>
+        public DateTime? AchievementsCheckedAt { get; set; }
     }
 }

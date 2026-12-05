@@ -31,6 +31,7 @@ namespace SavePoint.Host.Configuration
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("SavePoint");
             });
             services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.ISteamStoreClient>(sp => sp.GetRequiredService<SteamClient>());
+            services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.ISteamStatsClient>(sp => sp.GetRequiredService<SteamClient>());
 
             return services;
         }
