@@ -24,7 +24,7 @@ namespace SavePoint.Host.Configuration
             services.AddDatabaseServices(configuration);
 
             // Identity and Authentication
-            services.AddIdentityServices(environment);
+            services.AddIdentityServices(configuration, environment);
 
             // CORS configuration
             services.AddCorsConfiguration(configuration, environment);

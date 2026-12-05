@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using SavePoint.Entities.Admin;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SavePoint.Entities.Users;
 using SavePoint.Entities.Games;
@@ -43,9 +44,31 @@ namespace SavePoint.DAL.Contexts
         public DbSet<ImportJobRun> ImportJobRuns { get; set; }
         public DbSet<ImportStatistics> ImportStatistics { get; set; }
 
+        // Admin area
+        public DbSet<AdminAuditEntry> AdminAuditEntries { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            // ========= Accounts and admin =========
+            modelBuilder.Entity<ApplicationUser>(entity =>
+            {
+                // Lets the clean-up job find old unconfirmed accounts without a table scan.
+                entity.HasIndex(u => new { u.EmailConfirmed, u.CreatedAt });
+            });
+
+            modelBuilder.Entity<AdminAuditEntry>(entity =>
+            {
+                entity.HasKey(a => a.Id);
+                entity.Property(a => a.ActorUserId).HasMaxLength(450);
+                entity.Property(a => a.ActorUserName).HasMaxLength(256);
+                entity.Property(a => a.Action).HasMaxLength(50);
+                entity.Property(a => a.TargetUserId).HasMaxLength(450);
+                entity.Property(a => a.TargetUserName).HasMaxLength(256);
+                entity.Property(a => a.Details).HasMaxLength(1000);
+                entity.HasIndex(a => a.CreatedAt);
+            });
 
             // ========= API Entities =========
             modelBuilder.Entity<Game>(entity =>

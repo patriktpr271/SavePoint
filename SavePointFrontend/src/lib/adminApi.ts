@@ -41,6 +41,23 @@ export interface AdminOverview {
   recentImports: AdminImportRun[];
 }
 
+export interface AdminAuditEntry {
+  id: number;
+  createdAt: string;
+  actorUserName: string;
+  action: 'GrantAdmin' | 'RevokeAdmin' | 'Suspend' | 'Restore' | 'Delete' | string;
+  targetUserName: string | null;
+  details: string | null;
+}
+
+export interface AdminAuditPage {
+  items: AdminAuditEntry[];
+  totalCount: number;
+  pageNumber: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 export type UserFilter = 'all' | 'admins' | 'suspended';
 
 /** The Hangfire dashboard is served by the backend, next to the API. */
@@ -56,7 +73,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = `The server answered ${response.status}.`;
     if (response.status === 401) message = 'Your session has ended. Sign in again.';
-    if (response.status === 403) message = 'Your account no longer has admin access.';
+    if (response.status === 403) message = 'Your account no longer has admin access, or this session needs two-step sign-in.';
     try {
       const body = await response.json();
       if (body?.message) message = body.message;
@@ -93,6 +110,9 @@ export const adminApi = {
 
   restore: (id: string) =>
     request<AdminUser>(`/api/admin/users/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
+
+  audit: (page: number, pageSize = 50) =>
+    request<AdminAuditPage>(`/api/admin/audit?page=${page}&pageSize=${pageSize}`),
 
   remove: (id: string) =>
     request<void>(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),

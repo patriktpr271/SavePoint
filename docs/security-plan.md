@@ -243,12 +243,13 @@ Done in the homeserver repo (`~/homeserver`, commit `8f0326a`); details live in 
 
 Still open: a reboot test to confirm the firewall, CrowdSec bouncer and Docker all come back correctly.
 
-### Phase 4: abuse and admin
+### Phase 4: abuse and admin (app part done 2026-12-05, on `feature/homeserver`, not yet released)
 
-1. Turnstile on sign-up (F9).
-2. TOTP two-factor for admin accounts (Identity supports it) (F10).
-3. Audit log of admin actions (who suspended/deleted/promoted whom).
-4. Optional: email confirmation once an SMTP sender exists.
+1. **Email confirmation** (F9, decision 3): Brevo SMTP relay through MailKit (`Email__*` settings). With an SMTP host set, sign-in needs a confirmed address; a rate-limited, enumeration-safe resend endpoint; "forgot password" with a one-hour reset link (separate token provider); at most one account email per 5 minutes per account; an hourly Hangfire job deletes accounts unconfirmed after 48 h. Links put the token after `#` so it never reaches the server or Caddy's access log, and are built from `App__PublicUrl`, never from the request's Host header. The migration marks existing accounts confirmed.
+2. **Two-step sign-in (TOTP)** (F10): any account can turn it on from the profile page (QR code, 10 recovery codes). The admin API and Hangfire need the Admin role **and** a two-factor sign-in (`amr=mfa`, kept across the 1-minute cookie re-validation); admins can't turn it off. Emergency switch `Auth__RequireAdminTwoFactor=false`.
+3. **Audit log** of admin actions (grant/remove admin, suspend, restore, delete): `AdminAuditEntries` table, admin area → Audit log. Stores user names and ids, not email addresses.
+4. **Geoblocking** (decision 4), done 2026-12-05 on the home server (homeserver repo `1a2b1b1`, `docs/savepoint.md`): Caddy with `caddy-maxmind-geolocation` and MaxMind GeoLite2-Country (updated twice a week), SavePoint site only. Allowed: EU-27 plus NO, IS, LI, CH, GB; home network and Tailscale always pass; unknown or failed lookups are refused (fail closed, Patrik's choice) with a short 403 explaining why. Still open: a check from a real foreign IP and from Hungarian mobile data.
+5. Turnstile: not done (optional; email confirmation covers sign-up spam for now).
 
 ### Phase 5: monitoring, backups, verification
 
@@ -266,5 +267,5 @@ Still open: a reboot test to confirm the firewall, CrowdSec bouncer and Docker a
 
 1. ~~**Edge**~~: decided 2026-12-04, stay on DuckDNS (A3). Cloudflare Tunnel (A1) deferred, not rejected: revisit later or if a real attack happens. Free domain options for it: GitHub Student Developer Pack domain (free first year) or EU.org (free, slow approval); a subdomain won't work on Cloudflare's free plan.
 2. ~~**Admin access**~~: decided 2026-12-04, `/hangfire*` and `/api/admin/*` (and the `/admin` pages) are LAN/VPN-only, blocked in Caddy for everyone else.
-3. **Sign-up**: decided 2026-12-04, **email confirmation through a free sending service: Brevo** (free plan ~300 emails/day; lets you verify a single sender address, so it works without owning a domain. Resend and similar services need a verified domain, which DuckDNS can't provide). Needs: a Brevo account and SMTP key, a real `IEmailSender` instead of `NoOpEmailSender`, `RequireConfirmedEmail = true`, a resend-link endpoint (rate-limited), a password-reset flow (same sender), and a Hangfire job that deletes accounts left unconfirmed for 48 h. Turnstile (free bot check, no Cloudflare DNS needed) still open as an optional extra.
-4. **Audience**: decided 2026-12-04, **block visitors outside Hungary/EU** for the public site. Implement in Caddy (MaxMind GeoLite2 database, free account, auto-updated) or CrowdSec; LAN/VPN traffic exempt; return a short 403 page so blocked users know why.
+3. ~~**Sign-up**~~: done 2026-12-05 (Phase 4). Decided 2026-12-04, **email confirmation through a free sending service: Brevo** (free plan ~300 emails/day; lets you verify a single sender address, so it works without owning a domain. Resend and similar services need a verified domain, which DuckDNS can't provide). Needs: a Brevo account and SMTP key, a real `IEmailSender` instead of `NoOpEmailSender`, `RequireConfirmedEmail = true`, a resend-link endpoint (rate-limited), a password-reset flow (same sender), and a Hangfire job that deletes accounts left unconfirmed for 48 h. Turnstile (free bot check, no Cloudflare DNS needed) still open as an optional extra.
+4. ~~**Audience**~~: done 2026-12-05 (Phase 4, EU/EEA/CH/UK). Decided 2026-12-04, **block visitors outside Hungary/EU** for the public site. Implement in Caddy (MaxMind GeoLite2 database, free account, auto-updated) or CrowdSec; LAN/VPN traffic exempt; return a short 403 page so blocked users know why.

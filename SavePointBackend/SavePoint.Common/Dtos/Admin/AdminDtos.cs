@@ -68,4 +68,24 @@ namespace SavePoint.Common.Dtos.Admin
     {
         public bool IsAdmin { get; set; }
     }
+
+    /// <summary>One line of the admin audit log.</summary>
+    public class AdminAuditEntryDto
+    {
+        public long Id { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public string ActorUserName { get; set; } = string.Empty;
+        public string Action { get; set; } = string.Empty;
+        public string? TargetUserName { get; set; }
+        public string? Details { get; set; }
+    }
+
+    public class AdminAuditPageDto
+    {
+        public List<AdminAuditEntryDto> Items { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int PageNumber { get; set; }
+        public int PageSize { get; set; }
+        public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling((double)TotalCount / PageSize);
+    }
 }

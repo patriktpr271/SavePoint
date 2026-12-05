@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import TwoFactorSection from '../components/TwoFactorSection';
 import { UserProfileDto, UserListDto, PagedResult } from '../interfaces/types';
 import { User, Calendar, List, Lock, Plus, ThumbsUp, ThumbsDown, Globe, Mail, Star, CheckCircle } from 'lucide-react';
 
@@ -215,6 +216,7 @@ const UserProfilePage: React.FC = () => {
               </div>
             </div>
           </dl>
+          <TwoFactorSection />
         </aside>
       </div>
     </div>

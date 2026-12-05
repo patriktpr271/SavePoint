@@ -1,3 +1,4 @@
+using SavePoint.Entities.Admin;
 using SavePoint.Common.Dtos.Admin;
 
 namespace SavePoint.DAL.Repositories.Interfaces
@@ -18,5 +19,10 @@ namespace SavePoint.DAL.Repositories.Interfaces
         /// Votes are not cascade-deleted with the user, so this has to run before the user is deleted.
         /// </summary>
         Task RemoveVotesByUserAsync(string userId);
+
+        Task AddAuditEntryAsync(AdminAuditEntry entry);
+
+        /// <summary>Newest first.</summary>
+        Task<AdminAuditPageDto> GetAuditPageAsync(int page, int pageSize);
     }
 }

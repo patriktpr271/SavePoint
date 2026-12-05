@@ -6,6 +6,9 @@ import ListDetailPage from './pages/ListDetailPage';
 import AdminLayout from './pages/admin/AdminLayout';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
+import AdminAuditPage from './pages/admin/AdminAuditPage';
+import ConfirmEmailPage from './pages/account/ConfirmEmailPage';
+import ResetPasswordPage from './pages/account/ResetPasswordPage';
 import Navbar from './components/navbar';
 import HomeScreen from './components/HomeScreen';
 import { AuthProvider } from './contexts/AuthContext';
@@ -50,7 +53,10 @@ function App() {
                     <Route path="/admin" element={<AdminLayout />}>
                       <Route index element={<AdminOverviewPage />} />
                       <Route path="users" element={<AdminUsersPage />} />
+                      <Route path="audit" element={<AdminAuditPage />} />
                     </Route>
+                    <Route path="/confirm-email" element={<ConfirmEmailPage />} />
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </main>

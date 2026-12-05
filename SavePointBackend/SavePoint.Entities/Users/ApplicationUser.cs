@@ -14,6 +14,9 @@ namespace SavePoint.Entities.Users
 		public string DisplayName { get; set; } = string.Empty;
 		public string Bio { get; set; } = string.Empty;
 
+		/// <summary>When the account was created (UTC). Unconfirmed accounts are removed 48 hours after this.</summary>
+		public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
 		// Navigation properties
 		public ICollection<Review> Reviews { get; set; } = new List<Review>();
 		public ICollection<UserList> UserLists { get; set; } = new List<UserList>();

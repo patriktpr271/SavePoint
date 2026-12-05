@@ -7,9 +7,13 @@ interface User {
   displayName: string;
   bio?: string;
   roles: string[];
+  twoFactorEnabled?: boolean;
+  signedInWithTwoFactor?: boolean;
+  /** Admin account whose current sign-in didn't use two-step sign-in: the admin area stays closed. */
+  adminNeedsTwoFactor?: boolean;
 }
 
-interface AuthContextType {
+export interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (userData: User) => void;

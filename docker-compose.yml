@@ -76,6 +76,15 @@ services:
       App__TrustedProxies: 172.30.84.1
       # Host names the app answers to (the container health check uses 127.0.0.1).
       AllowedHosts: localhost;127.0.0.1
+      # Public address, used for the links in account emails.
+      App__PublicUrl: ${SAVEPOINT_PUBLIC_URL:-http://localhost:8084}
+      # Account emails through Brevo's SMTP relay. With no host set, nothing is sent and
+      # sign-up works without email confirmation.
+      Email__Host: ${SAVEPOINT_SMTP_HOST:-}
+      Email__Port: ${SAVEPOINT_SMTP_PORT:-587}
+      Email__Username: ${SAVEPOINT_SMTP_USERNAME:-}
+      Email__Password: ${SAVEPOINT_SMTP_PASSWORD:-}
+      Email__FromAddress: ${SAVEPOINT_EMAIL_FROM:-}
     volumes:
       - ./savepoint-data:/data
     networks:

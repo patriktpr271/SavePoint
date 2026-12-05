@@ -122,7 +122,7 @@ namespace SavePoint.Tests.Services
         {
             var user = GivenUser("user-1", isLockedOut: true);
 
-            await _service.RestoreAsync("user-1");
+            await _service.RestoreAsync("user-1", "admin-1");
 
             _userManager.Verify(m => m.SetLockoutEndDateAsync(user, null), Times.Once);
         }

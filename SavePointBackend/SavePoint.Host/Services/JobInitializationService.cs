@@ -1,3 +1,4 @@
+using Hangfire;
 using SavePoint.BusinessLogic.Services.Interfaces;
 
 namespace SavePoint.Host.Services
@@ -28,6 +29,22 @@ namespace SavePoint.Host.Services
                 
                 // Initialize recurring jobs
                 await backgroundJobService.SetupRecurringJobsAsync();
+
+                // Hourly clean-up of unconfirmed accounts, only while confirmation is required.
+                var recurringJobs = scope.ServiceProvider.GetRequiredService<Hangfire.IRecurringJobManager>();
+                if (scope.ServiceProvider.GetRequiredService<SavePoint.Host.Configuration.AccountOptions>().RequireConfirmedEmail)
+                {
+                    recurringJobs.AddOrUpdate<AccountCleanupJob>(
+                        AccountCleanupJob.RecurringJobId,
+                        "default",
+                        job => job.DeleteExpiredUnconfirmedAccountsAsync(),
+                        Hangfire.Cron.Hourly(),
+                        new Hangfire.RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
+                }
+                else
+                {
+                    recurringJobs.RemoveIfExists(AccountCleanupJob.RecurringJobId);
+                }
                 
                 _logger.LogInformation("Recurring jobs initialized successfully");
             }

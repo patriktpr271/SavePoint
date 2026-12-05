@@ -72,7 +72,8 @@ namespace SavePoint.Host.Configuration
             // Configure Hangfire Dashboard with authentication
             app.UseHangfireDashboard("/hangfire", new DashboardOptions
             {
-                Authorization = new[] { new HangfireDashboardAuthorizationFilter() },
+                Authorization = new[] { new HangfireDashboardAuthorizationFilter(
+                    app.Services.GetRequiredService<AccountOptions>().RequireAdminTwoFactor) },
                 DashboardTitle = "SavePoint Background Jobs"
             });
 
@@ -86,13 +87,20 @@ namespace SavePoint.Host.Configuration
     /// </summary>
     public class HangfireDashboardAuthorizationFilter : IDashboardAuthorizationFilter
     {
+        private readonly bool _requireTwoFactor;
+
+        public HangfireDashboardAuthorizationFilter(bool requireTwoFactor)
+        {
+            _requireTwoFactor = requireTwoFactor;
+        }
+
+        // Same rule as the admin API: Admin role, signed in with two-factor (unless switched off).
         public bool Authorize(DashboardContext context)
         {
-            var httpContext = context.GetHttpContext();
-            
-            // Check if user is authenticated and has Admin role
-            return httpContext.User?.Identity?.IsAuthenticated == true && 
-                   httpContext.User.IsInRole("Admin");
+            var user = context.GetHttpContext().User;
+            return user?.Identity?.IsAuthenticated == true
+                && user.IsInRole(SavePoint.BusinessLogic.Services.AdminService.AdminRole)
+                && (!_requireTwoFactor || user.SignedInWithTwoFactor());
         }
     }
 }

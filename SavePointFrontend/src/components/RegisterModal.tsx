@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, AlertCircle, Check, Circle } from 'lucide-react';
 import Modal from './ui/Modal';
 import BrandMark from './ui/BrandMark';
+import { passwordRules } from '../lib/passwordRules';
 
 interface RegisterModalProps {
   isOpen: boolean;
@@ -16,13 +17,6 @@ const initialFormState = {
   password: '',
   confirmPassword: '',
 };
-
-const passwordRules = [
-  { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
-  { label: 'One uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
-  { label: 'One number', test: (p: string) => /[0-9]/.test(p) },
-  { label: 'One lowercase letter', test: (p: string) => /[a-z]/.test(p) },
-];
 
 const Field: React.FC<{
   id: string;
@@ -45,6 +39,7 @@ const RegisterModal: React.FC<RegisterModalProps> = ({ isOpen, onClose, onSwitch
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [created, setCreated] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
   const handleClose = () => {
     setFormData(initialFormState);
@@ -89,12 +84,17 @@ const RegisterModal: React.FC<RegisterModalProps> = ({ isOpen, onClose, onSwitch
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
       if (response.ok) {
+        setNeedsConfirmation(Boolean(data.confirmationRequired));
         setCreated(true);
         return;
       }
+      if (response.status === 429) {
+        setErrors(['Too many attempts. Wait a minute, then try again.']);
+        return;
+      }
 
-      const data = await response.json().catch(() => ({}));
       if (data.errors) {
         const modelStateErrors: string[] = [];
         Object.values(data.errors).forEach((errorArray) => {
@@ -121,10 +121,20 @@ const RegisterModal: React.FC<RegisterModalProps> = ({ isOpen, onClose, onSwitch
 
         {created ? (
           <div role="status">
-            <h2 id="register-title" className="mt-5 text-2xl font-bold">Account created</h2>
-            <p className="mt-2 text-sm text-base-content/70">
-              Welcome to SavePoint, {formData.displayName}. Sign in to start building your lists.
-            </p>
+            <h2 id="register-title" className="mt-5 text-2xl font-bold">
+              {needsConfirmation ? 'Check your email' : 'Account created'}
+            </h2>
+            {needsConfirmation ? (
+              <p className="mt-2 text-sm text-base-content/70">
+                We sent a link to <span className="font-medium text-base-content">{formData.email}</span>. Open it to
+                confirm your address, then sign in. The link works for 24 hours; an account that isn’t confirmed
+                within two days is removed.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-base-content/70">
+                Welcome to SavePoint, {formData.displayName}. Sign in to start building your lists.
+              </p>
+            )}
             <button
               type="button"
               className="btn btn-primary mt-7 w-full"

@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SavePoint.BusinessLogic.Services;
+using SavePoint.Host.Configuration;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Admin;
 
@@ -12,7 +12,7 @@ namespace SavePoint.Host.Controllers
     /// </summary>
     [ApiController]
     [Route("api/admin")]
-    [Authorize(Roles = AdminService.AdminRole)]
+    [Authorize(Policy = IdentityConfiguration.AdminPolicy)]
     public class AdminController : ControllerBase
     {
         private readonly IAdminService _adminService;
@@ -42,7 +42,11 @@ namespace SavePoint.Host.Controllers
 
         [HttpPost("users/{userId}/restore")]
         public async Task<ActionResult<AdminUserDto>> Restore(string userId) =>
-            Ok(await _adminService.RestoreAsync(userId));
+            Ok(await _adminService.RestoreAsync(userId, CurrentUserId));
+
+        [HttpGet("audit")]
+        public async Task<ActionResult<AdminAuditPageDto>> GetAuditLog([FromQuery] int page = 1, [FromQuery] int pageSize = 50) =>
+            Ok(await _adminService.GetAuditLogAsync(page, pageSize));
 
         [HttpDelete("users/{userId}")]
         public async Task<IActionResult> Delete(string userId)

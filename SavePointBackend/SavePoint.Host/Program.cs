@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Identity;
 using SavePoint.Host.Configuration;
 
 // Container health check: "dotnet SavePoint.Host.dll healthcheck" (no shell or curl in the image).
@@ -14,6 +13,9 @@ builder.Services.AddApplicationServices(builder.Configuration, builder.Environme
 
 var app = builder.Build();
 
+// Fail at startup, not on the first sign-up, if the account/email settings don't fit together.
+app.Services.GetRequiredService<AccountOptions>();
+
 // Seed the database
 await app.SeedDatabaseAsync();
 
@@ -22,28 +24,6 @@ app.ConfigureWebApiPipeline();
 
 await app.RunAsync();
 return 0;
-
-// No-op email sender for development/testing
-public class NoOpEmailSender : IEmailSender<SavePoint.Entities.Users.ApplicationUser>
-{
-    public Task SendConfirmationLinkAsync(SavePoint.Entities.Users.ApplicationUser user, string email, string confirmationLink)
-    {
-        Console.WriteLine($"Confirmation link for {email}: {confirmationLink}");
-        return Task.CompletedTask;
-    }
-
-    public Task SendPasswordResetLinkAsync(SavePoint.Entities.Users.ApplicationUser user, string email, string resetLink)
-    {
-        Console.WriteLine($"Password reset link for {email}: {resetLink}");
-        return Task.CompletedTask;
-    }
-
-    public Task SendPasswordResetCodeAsync(SavePoint.Entities.Users.ApplicationUser user, string email, string resetCode)
-    {
-        Console.WriteLine($"Password reset code for {email}: {resetCode}");
-        return Task.CompletedTask;
-    }
-}
 
 // Make the Program class accessible to test projects
 public partial class Program { }

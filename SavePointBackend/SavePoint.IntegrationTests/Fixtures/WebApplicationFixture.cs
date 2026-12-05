@@ -139,7 +139,7 @@ namespace SavePoint.IntegrationTests.Fixtures
                 .RuleFor(g => g.Rating, f => f.Random.Double(1, 10))
                 .RuleFor(g => g.ReleaseDate, f => f.Date.Past(10))
                 .RuleFor(g => g.CoverUrl, f => f.Image.PicsumUrl())
-                .RuleFor(g => g.ExternalId, f => f.Random.Long(1000, 9999))
+                .RuleFor(g => g.ExternalId, f => 1000L + f.IndexFaker) // unique: random ids collided now and then
                 .RuleFor(g => g.CreatedAt, f => DateTime.UtcNow)
                 .RuleFor(g => g.UpdatedAt, f => DateTime.UtcNow);
 

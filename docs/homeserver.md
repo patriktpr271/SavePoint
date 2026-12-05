@@ -12,7 +12,7 @@ This file describes how SavePoint runs on the home server, with the exact blocks
 | 2 | Login option | **C: the app's own accounts.** Public sign-up, no Authelia in front of the site. Admin area (`/admin`, `/api/admin/*`) and `/hangfire` are reachable only from the home network or VPN (Caddy rule, see below). |
 | 3 | Proposed subdomain | `savepoint.homemig.duckdns.org` (chosen by Patrik) |
 | 4 | Port / listen variable | Container listens on `8080` (`ASPNETCORE_URLS=http://+:8080`), published as **`127.0.0.1:8084`**. Bridge network, not host network (it must join the database's internal network). Check 8084 is free: `ss -tln \| grep 8084`. |
-| 5 | Environment variables | See [Environment variables](#environment-variables). Secrets: `SAVEPOINT_DB_PASSWORD`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`, `SAVEPOINT_ADMIN_PASSWORD`. |
+| 5 | Environment variables | See [Environment variables](#environment-variables). Secrets: `SAVEPOINT_DB_PASSWORD`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET`, `SAVEPOINT_ADMIN_PASSWORD`, `SAVEPOINT_SMTP_USERNAME`, `SAVEPOINT_SMTP_PASSWORD`. |
 | 6 | Data folders | `savepoint-data/` (app, `/data`): only the sign-in encryption keys, a few KB. `savepoint-db/` (PostgreSQL): all app data, roughly 100–300 MB after a full IGDB import (~25k games). Back up both; the database with `pg_dump` (see below). |
 | 7 | Extra container | `postgres:17.11-alpine`, `mem_limit: 256m` (about 50 MB idle). App `mem_limit: 640m` (about 100 MB idle, more during imports). |
 | 8 | Health endpoint | `GET /healthz` (no login; checks the database). Image health check: `dotnet SavePoint.Host.dll healthcheck` (built in; the image has no shell). |
@@ -20,7 +20,9 @@ This file describes how SavePoint runs on the home server, with the exact blocks
 
 What the app already does for the briefing's requirements: non-root, works with `read_only: true` (writes only to `/tmp` and `/data`), configuration only from environment variables, trusts `X-Forwarded-*` only from configured proxies (`App__TrustedProxies`), logs to stdout without secrets, served at the root of its own subdomain.
 
-Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; an account locks for 5 minutes after 5 wrong passwords; sign-in and sign-up limited to 10 requests per minute per client, every request to 300 per minute (bursts of 100), signed-in writes to 30 per minute per account, and at most 8 text searches running at once (HTTP 429 beyond that; a client is an IPv4 address or an IPv6 /64); state-changing API requests from other sites (including other `*.duckdns.org` subdomains) are refused (CSRF); sign-in cookie `__Host-SavePoint` is HttpOnly, Secure and SameSite=Lax; per-user limits of 100 lists and 2,000 games per list; the admin area and Hangfire dashboard need the in-app `Admin` role and are blocked by Caddy outside the home network/VPN; no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
+Security for public sign-up (option C): passwords of 8+ characters with upper case, lower case and a digit; an account locks for 5 minutes after 5 wrong passwords; sign-in and sign-up limited to 10 requests per minute per client, every request to 300 per minute (bursts of 100), signed-in writes to 30 per minute per account, and at most 8 text searches running at once (HTTP 429 beyond that; a client is an IPv4 address or an IPv6 /64); state-changing API requests from other sites (including other `*.duckdns.org` subdomains) are refused (CSRF); sign-in cookie `__Host-SavePoint` is HttpOnly, Secure and SameSite=Lax; per-user limits of 100 lists and 2,000 games per list; the admin area and Hangfire dashboard need the in-app `Admin` role **and a sign-in with two-step sign-in** (authenticator app, turned on from the profile page; admins can't turn it off), and are blocked by Caddy outside the home network/VPN; admin actions (grant/remove admin, suspend, restore, delete) are kept in an audit log (admin area → Audit log); no admin account exists unless `SAVEPOINT_ADMIN_PASSWORD` is set.
+
+Email (when `SAVEPOINT_SMTP_HOST` is set): new accounts must confirm their address before signing in, and accounts left unconfirmed for 48 hours are deleted by an hourly Hangfire job (`delete-unconfirmed-accounts`). "Forgot password" sends a one-hour reset link. Accounts that existed before this release count as confirmed. Each account gets at most one such email per 5 minutes. The links carry their token after `#`, so it never reaches the server or Caddy's access log. Without an SMTP host nothing is sent and sign-up works without confirmation.
 
 ## Environment variables
 
@@ -34,8 +36,16 @@ Names for `~/homeserver/.env.example` (values go only into `~/homeserver/.env`, 
 | `SAVEPOINT_ADMIN_USERNAME` | In-app admin username, created on first start | `admin` | no |
 | `SAVEPOINT_ADMIN_EMAIL` | In-app admin email | `admin@example.com` | no |
 | `SAVEPOINT_ADMIN_PASSWORD` | In-app admin password; leave empty for no admin. **Remove it from `.env` and recreate the container once the admin exists**, so it doesn't stay readable via `docker inspect`. | (8+ chars, upper, lower, digit) | yes |
+| `SAVEPOINT_PUBLIC_URL` | The site's public address, for the links in account emails. Required when email is configured | `https://savepoint.homemig.duckdns.org` | no |
+| `SAVEPOINT_SMTP_HOST` | SMTP relay for account emails; empty = no email, no confirmation | `smtp-relay.brevo.com` | no |
+| `SAVEPOINT_SMTP_PORT` | 587 (STARTTLS) or 465 (TLS) | `587` | no |
+| `SAVEPOINT_SMTP_USERNAME` | Brevo SMTP login (Settings → SMTP & API → SMTP) | `9a1b2c001@smtp-brevo.com` | yes |
+| `SAVEPOINT_SMTP_PASSWORD` | Brevo SMTP key (not the account password) | `xsmtpsib-…` | yes |
+| `SAVEPOINT_EMAIL_FROM` | Sender address, verified in Brevo (Senders, domains & IPs) | `savepoint.noreply@gmail.com` | no |
 
-Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `AllowedHosts`, `TZ`.
+Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `AllowedHosts`, `TZ`, and `App__PublicUrl` / `Email__*` from the variables above.
+
+Emergency switch: `Auth__RequireAdminTwoFactor=false` opens the admin area without two-step sign-in (for when an admin lost both the phone and the recovery codes). Set it, sign in, fix the account, and remove it again.
 
 Optional tuning (defaults in brackets): `RateLimit__AuthPerMinute` (10), `RateLimit__PerIpPerMinute` (300), `RateLimit__PerIpBurst` (100), `RateLimit__WritesPerUserPerMinute` (30), `RateLimit__SearchConcurrency` (8), `Database__MaxPoolSize` (30), `Database__CommandTimeoutSeconds` (60), `OutputCache__SizeLimitMb` (32), `Hangfire__WorkerCount` (2).
 

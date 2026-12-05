@@ -1,3 +1,4 @@
+using SavePoint.Entities.Admin;
 using Microsoft.EntityFrameworkCore;
 using SavePoint.Common.Dtos.Admin;
 using SavePoint.DAL.Contexts;
@@ -124,6 +125,37 @@ namespace SavePoint.DAL.Repositories
             }
 
             await _context.SaveChangesAsync();
+        }
+
+        public async Task AddAuditEntryAsync(AdminAuditEntry entry)
+        {
+            _context.AdminAuditEntries.Add(entry);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task<AdminAuditPageDto> GetAuditPageAsync(int page, int pageSize)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+            var query = _context.AdminAuditEntries.AsNoTracking();
+            var total = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(a => new AdminAuditEntryDto
+                {
+                    Id = a.Id,
+                    CreatedAt = a.CreatedAt,
+                    ActorUserName = a.ActorUserName,
+                    Action = a.Action,
+                    TargetUserName = a.TargetUserName,
+                    Details = a.Details,
+                })
+                .ToListAsync();
+
+            return new AdminAuditPageDto { Items = items, TotalCount = total, PageNumber = page, PageSize = pageSize };
         }
 
         private Task<string?> GetRoleIdAsync(string roleName) =>

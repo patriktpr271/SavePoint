@@ -16,8 +16,10 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 
         Task<AdminUserDto> SuspendAsync(string userId, string actingUserId);
 
-        Task<AdminUserDto> RestoreAsync(string userId);
+        Task<AdminUserDto> RestoreAsync(string userId, string actingUserId);
 
         Task DeleteAsync(string userId, string actingUserId);
+
+        Task<AdminAuditPageDto> GetAuditLogAsync(int page, int pageSize);
     }
 }
