@@ -231,19 +231,17 @@ On the router: port forwards only 80 and 443 to the server (plus the WireGuard U
 3. Frontend dependencies updated (F4): `npm audit` reports 0 vulnerabilities; lint is clean and now blocks CI. PostgreSQL is on 17.11 (F5, done in Phase 1).
 4. CI (`.github/workflows/ci.yml`) fails on vulnerable NuGet packages, `npm audit --audit-level=high`, lint errors, test failures and HIGH/CRITICAL fixable findings in a Trivy scan of the image. `release.yml` publishes to GHCR from `v*` tags (CI → build → Trivy → push). Dependabot updates NuGet, npm, Docker and actions weekly; all actions are pinned to commit SHAs. The old Azure deploy workflow was removed.
 
-### Phase 3: protection without a CDN (DuckDNS decision)
+### Phase 3: protection without a CDN (DuckDNS decision) (done 2026-12-05, on the home server)
 
-Because there is no upstream filter, these are done early (right after Phase 0):
+Done in the homeserver repo (`~/homeserver`, commit `8f0326a`); details live in its docs, listed below.
 
-1. **CrowdSec** on the host: Caddy log parser, `http-*` scenarios (scanners, brute force, bad user agents, crawlers), community blocklist, `crowdsec-firewall-bouncer-nftables` so banned IPs are dropped in the kernel, not in Caddy.
-2. **Caddy rate limits** with a custom build including `caddy-ratelimit` (values in section 4, layer C).
-3. **nftables per-IP connection limits** (section 4, layer B).
-4. **Make non-public services VPN-only** (WireGuard or Tailscale) and remove their port forwards / public Caddy sites where possible.
-5. **Incident playbook** (write it down on the server, e.g. `~/homeserver/docs/ddos.md`):
-   - Detect: Uptime Kuma alert from outside, CrowdSec/Caddy log spike, router traffic graph.
-   - Application flood (server busy, line fine): `cscli decisions add --range <cidr>`, temporarily lower Caddy limits, or `docker compose stop savepoint` to protect the other services.
-   - Volumetric flood (whole line saturated): nothing on the server helps. Disconnect the WAN or power-cycle the router to get a new IP from the ISP (if the IP is dynamic) and **pause the DuckDNS updater** so the new IP isn't published straight away. Resume when the attack stops.
-   - Afterwards: if it happens more than once, move to option A1 (Cloudflare Tunnel).
+1. **CrowdSec** (`docs/crowdsec.md`): `crowdsecurity/crowdsec:v1.8.2` container reading Caddy's JSON access log (collections `caddy`, `http-cve`, `base-http-scenarios`) plus the community blocklist. Bans are enforced in the kernel by `crowdsec-firewall-bouncer` (nftables), 4 h by default. Whitelisted: `192.168.0.0/16`, `100.64.0.0/10`, localhost.
+2. **Caddy rate limits** (`docs/crowdsec.md#caddy-rate-limit`): custom image `homeserver-caddy:2.11.9-ratelimit` with `caddy-ratelimit`. SavePoint only, per client IP: `/api/auth/*` 10/min, `/api/*` 300/min, 429 with `Retry-After`. Rollback to stock `caddy:2.11.9` is documented.
+3. **nftables** (`docs/firewall.md`, `scripts/firewall/`): own table `inet homeserver` (Docker's rules untouched). From outside only TCP 80/443, UDP 443 and UDP 41641 (Tailscale); per-IP caps on 80/443 of 30 new connections/s (burst 60) and 50 open; new outside connections to Docker-published ports blocked; IPv6 covered; `tcp_syncookies=1`. LAN, `tailscale0` and Docker bridges allowed.
+4. **VPN: Tailscale** (`docs/tailscale.md`): admin from outside via the tailnet-only site `https://mighomeserver.tail308394.ts.net` (the existing `100.64.0.0/10` admin rule lets `/admin` through; `/hangfire` stays home-network-only because Authelia works only on the DuckDNS names). SSH is not forwarded.
+5. **Incident playbook**: `docs/runbooks/ddos.md`.
+
+Still open: a reboot test to confirm the firewall, CrowdSec bouncer and Docker all come back correctly.
 
 ### Phase 4: abuse and admin
 
