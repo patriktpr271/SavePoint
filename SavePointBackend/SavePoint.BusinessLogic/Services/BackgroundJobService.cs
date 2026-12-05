@@ -21,6 +21,10 @@ namespace SavePoint.BusinessLogic.Services
         private readonly IRecurringJobManager _recurringJobManager;
         private static readonly RecurringJobOptions UtcJob = new() { TimeZone = TimeZoneInfo.Utc };
 
+        // Game imports write the same tables and share IGDB's rate limit, so only one runs at a time.
+        // The app runs a single Hangfire server in one container, so an in-process lock covers all its workers.
+        private static readonly SemaphoreSlim GamesImportLock = new(1, 1);
+
         // Job type constants
         private const string JOB_TYPE_GAMES_WITH_POPULARITY = "GamesWithPopularity";
         private const string JOB_TYPE_BASE_DATA = "BaseData";
@@ -199,7 +203,10 @@ namespace SavePoint.BusinessLogic.Services
 
         [AutomaticRetry(Attempts = 2)]
         [DisplayName("?? Incremental Games with Popularity Import")]
-        public async Task ExecuteIncrementalGamesWithPopularityImport()
+        public Task ExecuteIncrementalGamesWithPopularityImport() =>
+            RunExclusiveGamesImport("Incremental games import", RunIncrementalGamesWithPopularityImport);
+
+        private async Task RunIncrementalGamesWithPopularityImport()
         {
             var jobRun = await StartJobRun(JOB_TYPE_GAMES_WITH_POPULARITY);
             
@@ -263,7 +270,10 @@ namespace SavePoint.BusinessLogic.Services
 
         [AutomaticRetry(Attempts = 2)]
         [DisplayName("?? Full Database Sync")]
-        public async Task ExecuteFullDatabaseSync()
+        public Task ExecuteFullDatabaseSync() =>
+            RunExclusiveGamesImport("Full database sync", RunFullDatabaseSync);
+
+        private async Task RunFullDatabaseSync()
         {
             var jobRun = await StartJobRun(JOB_TYPE_FULL_SYNC);
             
@@ -386,6 +396,28 @@ namespace SavePoint.BusinessLogic.Services
         }
 
         // Helper methods
+
+        /// <summary>
+        /// Runs a game import unless another one is already running; then this run is skipped
+        /// (logged, not failed, so Hangfire does not retry it on top of the running import).
+        /// </summary>
+        private async Task RunExclusiveGamesImport(string jobName, Func<Task> run)
+        {
+            if (!await GamesImportLock.WaitAsync(TimeSpan.Zero))
+            {
+                _logger.LogWarning("{JobName} skipped: another game import is still running", jobName);
+                return;
+            }
+
+            try
+            {
+                await run();
+            }
+            finally
+            {
+                GamesImportLock.Release();
+            }
+        }
 
         private async Task<ImportJobRun> StartJobRun(string jobType)
         {

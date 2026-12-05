@@ -32,6 +32,18 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		// Add batch method for checking existing games
 		Task<HashSet<long>> GetExistingExternalIdsAsync(IEnumerable<long> externalIds);
 
+		/// <summary>IGDB ids of every game in the database. Reads only the ids, without tracking.</summary>
+		Task<HashSet<long>> GetAllExternalIdsAsync();
+
+		/// <summary>Internal ids of the games with the given IGDB ids, keyed by IGDB id. Missing games are left out.</summary>
+		Task<Dictionary<long, Guid>> GetIdsByExternalIdsAsync(IEnumerable<long> externalIds);
+
+		/// <summary>Inserts new games (with their genre, platform and company links) in one save, then stops tracking them.</summary>
+		Task AddRangeAsync(IReadOnlyCollection<Game> games);
+
+		/// <summary>Stops tracking everything loaded so far, so a long import does not keep it all in memory.</summary>
+		void ClearTracking();
+
 		/// <summary>IGDB ids of all games that have no rating stored yet (Rating == 0).</summary>
 		Task<List<long>> GetExternalIdsWithoutRatingAsync();
 

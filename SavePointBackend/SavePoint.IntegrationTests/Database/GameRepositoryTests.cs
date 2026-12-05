@@ -285,5 +285,63 @@ namespace SavePoint.IntegrationTests.Database
                 game.Rating.Should().BeInRange(minRating, maxRating);
             }
         }
+
+        private static Game NewImportedGame(long externalId) => new()
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = externalId,
+            Name = $"Imported game {externalId}",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        // Ids far above the seeded and faked ones, so these tests don't collide with them.
+        private static long UniqueExternalId() => Random.Shared.NextInt64(10_000_000_000, 20_000_000_000);
+
+        [Fact]
+        public async Task AddRangeAsync_SavesGamesAndStopsTrackingThem()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var games = new[] { NewImportedGame(UniqueExternalId()), NewImportedGame(UniqueExternalId()) };
+
+            await repository.AddRangeAsync(games);
+
+            context.ChangeTracker.Entries().Should().BeEmpty();
+            var saved = await repository.GetExistingExternalIdsAsync(games.Select(g => g.ExternalId!.Value));
+            saved.Should().BeEquivalentTo(games.Select(g => g.ExternalId!.Value));
+        }
+
+        [Fact]
+        public async Task GetAllExternalIdsAsync_ReturnsSavedIdsWithoutTracking()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var game = NewImportedGame(UniqueExternalId());
+            await repository.AddRangeAsync(new[] { game });
+
+            var ids = await repository.GetAllExternalIdsAsync();
+
+            ids.Should().Contain(game.ExternalId!.Value);
+            context.ChangeTracker.Entries().Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task GetIdsByExternalIdsAsync_MapsExistingGamesAndLeavesOutMissingOnes()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var game = NewImportedGame(UniqueExternalId());
+            await repository.AddRangeAsync(new[] { game });
+            var missingId = UniqueExternalId();
+
+            var map = await repository.GetIdsByExternalIdsAsync(new[] { game.ExternalId!.Value, missingId });
+
+            map.Should().ContainSingle();
+            map[game.ExternalId!.Value].Should().Be(game.Id);
+        }
     }
 }

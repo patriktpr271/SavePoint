@@ -279,6 +279,40 @@ namespace SavePoint.DAL.Repositories
 			return new HashSet<long>(existingIds);
 		}
 
+		public async Task<HashSet<long>> GetAllExternalIdsAsync()
+		{
+			var ids = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId.HasValue)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+
+			return new HashSet<long>(ids);
+		}
+
+		public async Task<Dictionary<long, Guid>> GetIdsByExternalIdsAsync(IEnumerable<long> externalIds)
+		{
+			var ids = externalIds.Distinct().ToList();
+			// ExternalId has a unique index, so each IGDB id maps to one game.
+			return await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.Select(g => new { ExternalId = g.ExternalId!.Value, g.Id })
+				.ToDictionaryAsync(r => r.ExternalId, r => r.Id);
+		}
+
+		public async Task AddRangeAsync(IReadOnlyCollection<Game> games)
+		{
+			if (games.Count == 0)
+				return;
+
+			await _context.Games.AddRangeAsync(games);
+			await _context.SaveChangesAsync();
+			_context.ChangeTracker.Clear();
+		}
+
+		public void ClearTracking() => _context.ChangeTracker.Clear();
+
 		public async Task<List<long>> GetExternalIdsWithoutRatingAsync()
 		{
 			return await _context.Games

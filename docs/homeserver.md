@@ -263,7 +263,7 @@ Response headers check (**Debian (bash):**): `curl -sI https://savepoint.homemig
 The database starts empty. From the home network or VPN, sign in as the admin, open `https://savepoint.homemig.duckdns.org/hangfire` → *Recurring jobs*, and trigger in this order (each once):
 
 1. `manual-full-base-data-sync`: genres, platforms, companies.
-2. `biannual-full-sync`: all games (a few hours for ~25k games; IGDB rate limits apply).
+2. `biannual-full-sync`: every game that passes the import filter (`IgdbGameFilter`: full games only, with a cover and at least 10 IGDB ratings, or 10 hypes if unreleased). The job log starts with how many games match. Only one game import runs at a time; a second one is skipped.
 3. `manual-rating-backfill`: only needed if games were imported before ratings existed.
 
 After that, weekly jobs keep the data current.

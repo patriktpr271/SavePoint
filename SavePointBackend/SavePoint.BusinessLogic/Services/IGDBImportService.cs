@@ -19,10 +19,21 @@ namespace SavePoint.BusinessLogic.Services
 		private readonly IPopularityRepository _popularityRepository;
 
 		private const int BATCH_SIZE = 250;
-		// IGDB free tier rate limit is 4 req/sec. 300ms ≈ 3.3/sec gives us headroom.
-		private const int DELAY_BETWEEN_BATCHES_MS = 300;
+		// IGDB allows 4 requests a second. A batch makes up to 4 requests (games + 3 popularity
+		// types), so this pause keeps long runs from hitting the limit too often; WithRetry handles
+		// the 429s that still happen.
+		private const int DELAY_BETWEEN_BATCHES_MS = 1000;
 		private const int MAX_RETRIES_ON_429 = 6;
 		private static readonly int[] POPULARITY_TYPES = new int[] { 1, 2, 5 };
+		private const string GAME_FIELDS =
+			"id,name,summary,cover.*,first_release_date,total_rating,genres,platforms," +
+			"involved_companies.company,involved_companies.developer,involved_companies.publisher";
+
+		/// <summary>Genres, platforms and companies keyed by IGDB id, for linking imported games to them.</summary>
+		private sealed record ReferenceData(
+			IReadOnlyDictionary<long, Guid> GenreIds,
+			IReadOnlyDictionary<long, Guid> PlatformIds,
+			IReadOnlyDictionary<long, Guid> CompanyIds);
 
 		/// <summary>
 		/// Wraps an IGDB call with exponential backoff on HTTP 429 (Too Many Requests).
@@ -67,10 +78,8 @@ namespace SavePoint.BusinessLogic.Services
 
 			Console.WriteLine($"Starting incremental games import with popularity for games updated after {updateDate}");
 
-			// Load reference data once
-			var genreList = await _genreRepository.GetAllAsync();
-			var platformList = await _platformRepository.GetAllAsync();
-			var companyList = await _companyRepository.GetAllAsync();
+			var referenceData = await LoadReferenceDataAsync();
+			_gameRepository.ClearTracking();
 
 			int offset = 0;
 			int totalGamesProcessed = 0;
@@ -81,11 +90,11 @@ namespace SavePoint.BusinessLogic.Services
 			{
 				Console.WriteLine($"Processing batch starting at offset {offset}...");
 
-				// Get games updated after the specified date
+				// Games updated after the given date that pass the import filter
 				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
 					 IGDBClient.Endpoints.Games,
-					 $"fields id,name,summary,cover.*,first_release_date,total_rating,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher,updated_at; " +
-					 $"where updated_at >= {unixTimestamp}; " +
+					 $"fields {GAME_FIELDS},updated_at; " +
+					 $"where updated_at >= {unixTimestamp} & {IgdbGameFilter.Condition}; " +
 					 $"sort updated_at asc; " +
 					 $"limit {BATCH_SIZE}; offset {offset};"
 				));
@@ -107,9 +116,9 @@ namespace SavePoint.BusinessLogic.Services
 
 				Console.WriteLine($"Found {existingExternalIds.Count} existing games out of {batchExternalIds.Count} in this batch");
 
-				// Process games and collect their IDs for batch popularity import
-				var gameEntities = new List<(Game entity, long externalId)>();
-				
+				// Process games and collect their IGDB ids for batch popularity import
+				var savedExternalIds = new List<long>();
+
 				foreach (var game in games)
 				{
 					if (game != null && game.Id.HasValue)
@@ -120,11 +129,11 @@ namespace SavePoint.BusinessLogic.Services
 							bool isNewGame = !existingExternalIds.Contains(game.Id.Value);
 
 							// Create or update game entity
-							var gameEntity = await CreateGameEntity(game, genreList, platformList, companyList);
+							var gameEntity = CreateGameEntity(game, referenceData);
 							await _gameRepository.InsertOrUpdateAsync(gameEntity);
 
 							// Store for batch popularity import
-							gameEntities.Add((gameEntity, game.Id.Value));
+							savedExternalIds.Add(game.Id.Value);
 
 							if (isNewGame)
 							{
@@ -141,19 +150,19 @@ namespace SavePoint.BusinessLogic.Services
 						}
 						catch (Exception ex)
 						{
+							// Drop the failed game's pending changes so they don't break the next save.
+							_gameRepository.ClearTracking();
 							Console.WriteLine($"Error processing game {game.Name}: {ex.Message}");
 						}
 					}
 				}
 
 				// Batch import popularity for all games in this batch
-				if (gameEntities.Any())
-				{
-					await ImportPopularityForGamesBatch(gameEntities);
-				}
+				await ImportPopularityForGamesBatch(savedExternalIds);
+				_gameRepository.ClearTracking();
 
 				Console.WriteLine($"Processed batch of {games.Count()} games. Total: {totalGamesProcessed} (New: {newGamesAdded}, Updated: {existingGamesUpdated})");
-				
+
 				offset += BATCH_SIZE;
 				await Task.Delay(DELAY_BETWEEN_BATCHES_MS);
 			}
@@ -224,116 +233,120 @@ namespace SavePoint.BusinessLogic.Services
 		}
 
 		/// <summary>
-		/// One-time full database sync - imports all games that don't exist in database
-		/// Does not use date filtering, only checks by external game ID
+		/// Full sync: imports every game that matches <see cref="IgdbGameFilter"/> and is not in the database yet.
+		/// Games already in the database are skipped, so a stopped run can simply be started again.
+		/// Memory stays flat: only the IGDB ids of existing games are kept, and each batch is saved
+		/// with one database call and then forgotten.
 		/// </summary>
 		public async Task ImportAllGamesFullSyncAsync()
 		{
-			Console.WriteLine("Starting full database sync - importing all games not in database");
+			Console.WriteLine("Starting full database sync - importing all matching games not in database");
 
-			// Load reference data once
-			var genreList = await _genreRepository.GetAllAsync();
-			var platformList = await _platformRepository.GetAllAsync();
-			var companyList = await _companyRepository.GetAllAsync();
+			var referenceData = await LoadReferenceDataAsync();
+			var existingExternalIds = await _gameRepository.GetAllExternalIdsAsync();
+			// The reference lists are only read from here on; stop tracking them.
+			_gameRepository.ClearTracking();
 
-			// Get all existing external game IDs from database once at the start
-			var existingGames = await _gameRepository.GetAllAsync();
-			var existingExternalIds = existingGames
-				.Where(g => g.ExternalId.HasValue)
-				.Select(g => g.ExternalId!.Value)
-				.ToHashSet();
-
-			Console.WriteLine($"Found {existingExternalIds.Count} existing games in database");
+			var condition = IgdbGameFilter.Condition;
+			var matching = await WithRetry(() => _client.CountAsync(IGDBClient.Endpoints.Games, $"where {condition};"));
+			Console.WriteLine($"{matching.Count} games on IGDB match the import filter; {existingExternalIds.Count} games already in database");
 
 			int offset = 0;
-			int totalGamesProcessed = 0;
 			int newGamesAdded = 0;
 			int skippedExistingGames = 0;
+			int failedGames = 0;
 
 			while (true)
 			{
-				Console.WriteLine($"Processing batch starting at offset {offset}...");
-
-				// Get all games (no date filter)
 				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
 					 IGDBClient.Endpoints.Games,
-					 $"fields id,name,summary,cover.*,first_release_date,total_rating,genres,platforms,involved_companies.company,involved_companies.developer,involved_companies.publisher; " +
+					 $"fields {GAME_FIELDS}; " +
+					 $"where {condition}; " +
 					 $"sort id asc; " +
 					 $"limit {BATCH_SIZE}; offset {offset};"
 				));
 
-				if (games.Count() == 0)
+				if (games.Length == 0)
 				{
 					Console.WriteLine("No more games to process");
 					break;
 				}
 
-				// Extract external IDs from the batch for additional verification
-				var batchExternalIds = games
-					.Where(g => g?.Id.HasValue == true)
-					.Select(g => g!.Id!.Value)
-					.ToList();
-
-				// Batch check for any new games that might have been added since start
-				// This is optional but helps with concurrent imports
-				var currentExistingIds = await _gameRepository.GetExistingExternalIdsAsync(batchExternalIds);
-				
-				// Merge with our initial set
-				foreach (var id in currentExistingIds)
-				{
-					existingExternalIds.Add(id);
-				}
-
-				// Process games and collect new ones for batch popularity import
-				var newGameEntities = new List<(Game entity, long externalId)>();
-				
+				var newGames = new List<Game>();
 				foreach (var game in games)
 				{
-					if (game != null && game.Id.HasValue)
+					if (game?.Id is not long externalId)
+						continue;
+
+					if (!existingExternalIds.Add(externalId))
 					{
-						try
-						{
-							// Check if game already exists by external ID
-							if (existingExternalIds.Contains(game.Id.Value))
-							{
-								skippedExistingGames++;
-								continue; // Skip if already exists
-							}
+						skippedExistingGames++;
+						continue;
+					}
 
-							// Create new game entity
-							var gameEntity = await CreateGameEntity(game, genreList, platformList, companyList);
-							await _gameRepository.InsertOrUpdateAsync(gameEntity);
-
-							// Store for batch popularity import
-							newGameEntities.Add((gameEntity, game.Id.Value));
-
-							// Add to existing set to avoid duplicates in same run
-							existingExternalIds.Add(game.Id.Value);
-
-							newGamesAdded++;
-							Console.WriteLine($"Added new game: {game.Name}");
-							totalGamesProcessed++;
-						}
-						catch (Exception ex)
-						{
-							Console.WriteLine($"Error processing game {game.Name}: {ex.Message}");
-						}
+					try
+					{
+						newGames.Add(CreateGameEntity(game, referenceData));
+					}
+					catch (Exception ex)
+					{
+						failedGames++;
+						Console.WriteLine($"Error processing game {game.Name} (IGDB {externalId}): {ex.Message}");
 					}
 				}
 
-				// Batch import popularity for all new games in this batch
-				if (newGameEntities.Any())
-				{
-					await ImportPopularityForGamesBatch(newGameEntities);
-				}
+				var saved = await SaveNewGamesAsync(newGames);
+				newGamesAdded += saved.Count;
+				failedGames += newGames.Count - saved.Count;
 
-				Console.WriteLine($"Processed batch of {games.Count()} games. New: {newGamesAdded}, Skipped: {skippedExistingGames}, Total processed: {totalGamesProcessed}");
-				
-				offset += BATCH_SIZE;
+				await ImportPopularityForGamesBatch(saved.Select(g => g.ExternalId!.Value).ToList());
+				_gameRepository.ClearTracking();
+
+				offset += games.Length;
+				Console.WriteLine($"Full sync: {offset}/{matching.Count} checked. New: {newGamesAdded}, Skipped existing: {skippedExistingGames}, Failed: {failedGames}");
+
 				await Task.Delay(DELAY_BETWEEN_BATCHES_MS);
 			}
 
-			Console.WriteLine($"Full database sync completed! New games added: {newGamesAdded}, Total processed: {totalGamesProcessed}, Skipped existing: {skippedExistingGames}");
+			Console.WriteLine($"Full database sync completed! New games added: {newGamesAdded}, Skipped existing: {skippedExistingGames}, Failed: {failedGames}");
+		}
+
+		/// <summary>
+		/// Saves a batch of new games with one database call. If that fails (one bad row fails the whole
+		/// batch), saves them one at a time so a single bad game does not lose the other 249.
+		/// Returns the games that were saved.
+		/// </summary>
+		private async Task<List<Game>> SaveNewGamesAsync(List<Game> games)
+		{
+			if (games.Count == 0)
+				return games;
+
+			try
+			{
+				await _gameRepository.AddRangeAsync(games);
+				return games;
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Saving a batch of {games.Count} games failed ({ex.Message}); saving them one at a time.");
+				_gameRepository.ClearTracking();
+			}
+
+			var saved = new List<Game>();
+			foreach (var game in games)
+			{
+				try
+				{
+					await _gameRepository.AddRangeAsync(new[] { game });
+					saved.Add(game);
+				}
+				catch (Exception ex)
+				{
+					_gameRepository.ClearTracking();
+					Console.WriteLine($"Could not save game {game.Name} (IGDB {game.ExternalId}): {ex.Message}");
+				}
+			}
+			return saved;
 		}
 
 		// Helper methods
@@ -481,17 +494,22 @@ namespace SavePoint.BusinessLogic.Services
 			Console.WriteLine("Incremental platforms import completed");
 		}
 
-		private async Task ImportPopularityForGamesBatch(List<(Game entity, long externalId)> gameEntities)
+		/// <summary>
+		/// Imports popularity scores for the games with the given IGDB ids. The games must already be saved;
+		/// their internal ids are looked up by IGDB id, so this works for new and updated games alike.
+		/// </summary>
+		private async Task ImportPopularityForGamesBatch(IReadOnlyCollection<long> externalGameIds)
 		{
-			if (!gameEntities.Any()) return;
+			if (externalGameIds.Count == 0) return;
 
 			try
 			{
-				var gameExternalIds = gameEntities.Select(g => g.externalId).ToList();
-				var gameIdString = string.Join(",", gameExternalIds);
-				var gameIdMap = gameEntities.ToDictionary(g => g.externalId, g => g.entity.Id);
+				var gameIdMap = await _gameRepository.GetIdsByExternalIdsAsync(externalGameIds);
+				if (gameIdMap.Count == 0) return;
 
-				Console.WriteLine($"Importing popularity for {gameEntities.Count} games...");
+				var gameIdString = string.Join(",", gameIdMap.Keys);
+
+				Console.WriteLine($"Importing popularity for {gameIdMap.Count} games...");
 
 				var allPopularityData = new List<Popularity>();
 
@@ -500,9 +518,10 @@ namespace SavePoint.BusinessLogic.Services
 				{
 					try
 					{
+						// IGDB returns only 10 rows unless a limit is given; one row per game is at most BATCH_SIZE.
 						var popularityResult = await WithRetry(() => _client.QueryAsync<IGDB.Models.PopularityPrimitive>(
 							IGDBClient.Endpoints.PopularityPrimitives,
-							$"fields game_id,value,popularity_type; where game_id = ({gameIdString}) & popularity_type = {popularityType};"
+							$"fields game_id,value,popularity_type; where game_id = ({gameIdString}) & popularity_type = {popularityType}; limit 500;"
 						));
 
 						foreach (var p in popularityResult)
@@ -542,85 +561,54 @@ namespace SavePoint.BusinessLogic.Services
 			}
 		}
 
-		private async Task ImportPopularityForGame(long externalGameId, Guid internalGameId)
+		/// <summary>Loads genres, platforms and companies once, keyed by IGDB id.</summary>
+		private async Task<ReferenceData> LoadReferenceDataAsync()
 		{
-			// Keep this method for backward compatibility, but use batch method when possible
-			await ImportPopularityForGamesBatch(new List<(Game, long)> { (new Game { Id = internalGameId }, externalGameId) });
+			var genres = await _genreRepository.GetAllAsync();
+			var platforms = await _platformRepository.GetAllAsync();
+			var companies = await _companyRepository.GetAllAsync();
+
+			return new ReferenceData(
+				genres.Where(g => g.ExternalId.HasValue).ToDictionary(g => g.ExternalId!.Value, g => g.Id),
+				platforms.Where(p => p.ExternalId.HasValue).ToDictionary(p => p.ExternalId!.Value, p => p.Id),
+				companies.Where(c => c.ExternalId.HasValue).ToDictionary(c => c.ExternalId!.Value, c => c.Id));
 		}
 
-		private async Task<Game> CreateGameEntity(IGDB.Models.Game game, 
-			IEnumerable<Genre> genreList, 
-			IEnumerable<Platform> platformList, 
-			IEnumerable<Company> companyList)
+		private static Game CreateGameEntity(IGDB.Models.Game game, ReferenceData referenceData)
 		{
 			// IGDB hands back a 90x90 thumbnail URL; ask for the full-size cover instead.
 			var coverUrl = IgdbImageUrl.ToCoverUrl(game.Cover?.Value?.Url);
-			var genresExternalIds = game.Genres?.Ids;
-			var platformsExternalIds = game.Platforms?.Ids;
 
 			// Map IGDB genre IDs to internal GUIDs
-			List<GameGenre> gameGenres = new();
-			if (genresExternalIds != null && genresExternalIds.Any())
-			{
-				var internalGenres = genreList.Where(g => g.ExternalId.HasValue && genresExternalIds.Contains(g.ExternalId.Value)).ToList();
-				foreach (var genre in internalGenres)
-				{
-					gameGenres.Add(new GameGenre
-					{
-						GenreId = genre.Id,
-						Id = Guid.NewGuid()
-					});
-				}
-			}
+			var gameGenres = (game.Genres?.Ids ?? Array.Empty<long>())
+				.Distinct()
+				.Where(referenceData.GenreIds.ContainsKey)
+				.Select(id => new GameGenre { Id = Guid.NewGuid(), GenreId = referenceData.GenreIds[id] })
+				.ToList();
 
-			//Map IGDB platform IDs to internal GUIDs
-			List<GamePlatform> gamePlatforms = new();
-			if (platformsExternalIds != null && platformsExternalIds.Any())
-			{
-				var internalPlatforms = platformList.Where(p => p.ExternalId.HasValue && platformsExternalIds.Contains(p.ExternalId.Value)).ToList();
-				foreach (var platform in internalPlatforms)
-				{
-					gamePlatforms.Add(new GamePlatform
-					{
-						PlatformId = platform.Id,
-						Id = Guid.NewGuid()
-					});
-				}
-			}
+			// Map IGDB platform IDs to internal GUIDs
+			var gamePlatforms = (game.Platforms?.Ids ?? Array.Empty<long>())
+				.Distinct()
+				.Where(referenceData.PlatformIds.ContainsKey)
+				.Select(id => new GamePlatform { Id = Guid.NewGuid(), PlatformId = referenceData.PlatformIds[id] })
+				.ToList();
 
-			// Map IGDB company relationships
-			List<GameCompany> gameCompanies = new();
-			if (game.InvolvedCompanies != null)
+			// Map IGDB company relationships; a company can be both developer and publisher.
+			var companyRoles = new HashSet<(Guid CompanyId, CompanyRole Role)>();
+			foreach (var involvedCompany in game.InvolvedCompanies?.Values ?? Array.Empty<IGDB.Models.InvolvedCompany>())
 			{
-				foreach (var involvedCompany in game.InvolvedCompanies.Values)
-				{
-					var company = companyList.FirstOrDefault(c => c.ExternalId == involvedCompany.Company.Id);
-					if (company != null)
-					{
-						// Add as developer if flagged as developer
-						if (involvedCompany.Developer == true)
-						{
-							gameCompanies.Add(new GameCompany
-							{
-								Id = Guid.NewGuid(),
-								CompanyId = company.Id,
-								Role = CompanyRole.Developer
-							});
-						}
+				if (involvedCompany.Company?.Id is not long companyExternalId
+					|| !referenceData.CompanyIds.TryGetValue(companyExternalId, out var companyId))
+					continue;
 
-						// Add as publisher if flagged publisher
-						if (involvedCompany.Publisher == true)
-						{
-							gameCompanies.Add(new GameCompany
-							{
-								Id = Guid.NewGuid(),
-								CompanyId = company.Id,
-								Role = CompanyRole.Publisher
-							});
-						}
-					}
-				}
+				if (involvedCompany.Developer == true)
+					companyRoles.Add((companyId, CompanyRole.Developer));
+				if (involvedCompany.Publisher == true)
+					companyRoles.Add((companyId, CompanyRole.Publisher));
 			}
+			var gameCompanies = companyRoles
+				.Select(r => new GameCompany { Id = Guid.NewGuid(), CompanyId = r.CompanyId, Role = r.Role })
+				.ToList();
 
 			//create game entity
 			var gameEntity = new Game
