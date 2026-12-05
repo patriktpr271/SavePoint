@@ -251,7 +251,7 @@ Still open: a reboot test to confirm the firewall, CrowdSec bouncer and Docker a
 4. **Geoblocking** (decision 4), done 2026-12-05 on the home server (homeserver repo `1a2b1b1`, `docs/savepoint.md`): Caddy with `caddy-maxmind-geolocation` and MaxMind GeoLite2-Country (updated twice a week), SavePoint site only. Allowed: EU-27 plus NO, IS, LI, CH, GB; home network and Tailscale always pass; unknown or failed lookups are refused (fail closed, Patrik's choice) with a short 403 explaining why. Still open: a check from a real foreign IP and from Hungarian mobile data.
 5. Turnstile: not done (optional; email confirmation covers sign-up spam for now).
 
-### Phase 5: monitoring, backups, verification
+### Phase 5: monitoring, backups, verification (started 2026-12-05; results in [security-verification.md](security-verification.md))
 
 1. Uptime Kuma (or similar) on the public URL; alerts on 5xx/429 spikes and disk space.
 2. Scheduled encrypted `pg_dump` + `savepoint-data/keys`, kept off the server; one test restore.
