@@ -714,6 +714,44 @@ namespace SavePoint.DAL.Migrations
                     b.ToTable("Reviews");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Steam.SteamLibraryGame", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("LastPlayedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("PlaytimeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SteamAppId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("UserId", "GameId")
+                        .IsUnique();
+
+                    b.ToTable("SteamLibraryGames");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Users.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -979,6 +1017,25 @@ namespace SavePoint.DAL.Migrations
 
                     b.HasOne("SavePoint.Entities.Users.ApplicationUser", "User")
                         .WithMany("Reviews")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SavePoint.Entities.Steam.SteamLibraryGame", b =>
+                {
+                    b.HasOne("SavePoint.Entities.Games.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SavePoint.Entities.Users.ApplicationUser", "User")
+                        .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

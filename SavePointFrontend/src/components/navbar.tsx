@@ -74,6 +74,8 @@ export default function Navbar() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const { user, logout, loading, isAdmin } = useAuth();
+  // The Steam library is per account, so it's only in the menu when signed in.
+  const visibleLinks = user ? [...navLinks, { to: '/steam', label: 'Steam library' }] : navLinks;
   const userMenuRef = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
 
@@ -151,7 +153,7 @@ export default function Navbar() {
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-6 md:flex">
-          {navLinks.map((link) => (
+          {visibleLinks.map((link) => (
             <NavLink key={link.to} to={link.to} className={desktopLinkClass}>
               {link.label}
             </NavLink>
@@ -223,7 +225,7 @@ export default function Navbar() {
         <div id="mobile-menu" className="border-t border-base-300 bg-base-200 px-4 pb-5 pt-3 md:hidden">
           <SearchForm inputId="mobile-search" onDone={() => setIsOpen(false)} />
           <nav aria-label="Main mobile" className="mt-3 flex flex-col">
-            {navLinks.map((link) => (
+            {visibleLinks.map((link) => (
               <NavLink key={link.to} to={link.to} className={mobileLinkClass}>
                 {link.label}
               </NavLink>

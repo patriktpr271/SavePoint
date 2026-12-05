@@ -25,8 +25,6 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 
 		// Default lists management
 		Task CreateDefaultListsForUserAsync(string userId);
-		/// <summary>Id of the user's built-in "Steam library" list, created if missing.</summary>
-		Task<Guid> GetOrCreateSteamLibraryListIdAsync(string userId);
 		Task<UserListDto?> GetUserDefaultListAsync(string userId, string defaultListType, string? currentUserId = null);
 
 		// Quick actions for default lists

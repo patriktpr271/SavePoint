@@ -6,20 +6,26 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 {
     public interface ISteamLibraryService
     {
-        /// <summary>
-        /// Adds the catalogue games among <paramref name="ownedAppIds"/> to the user's "Steam library" list.
-        /// Only adds: games no longer owned stay until the user removes them. Games SavePoint doesn't have
-        /// yet are handed to <see cref="ImportMissingGamesAsync"/> in the background.
-        /// </summary>
-        Task<SteamImportResultDto> ImportOwnedGamesAsync(string userId, IReadOnlyCollection<int> ownedAppIds);
+        /// <summary>The user's Steam library on SavePoint, most recently played first.</summary>
+        Task<List<SteamLibraryEntryDto>> GetLibraryAsync(string userId);
 
         /// <summary>
-        /// Background job: imports the IGDB games behind these Steam app ids (outside the catalogue's
-        /// mainstream filter) and adds them to the user's "Steam library" list.
+        /// Makes the user's Steam library match <paramref name="owned"/>: catalogue games are added or get
+        /// fresh playtime, games no longer owned are dropped. Owned games SavePoint doesn't have yet are
+        /// handed to <see cref="ImportMissingGamesAsync"/> in the background.
+        /// </summary>
+        Task<SteamImportResultDto> ImportOwnedGamesAsync(string userId, IReadOnlyCollection<SteamOwnedGame> owned);
+
+        /// <summary>
+        /// Background job: imports the games behind these app ids (IGDB first, then Steam's store data)
+        /// and adds them to the user's Steam library.
         /// </summary>
         [Queue("import")]
         [AutomaticRetry(Attempts = 2)]
         [DisplayName("Import missing Steam games for a user")]
-        Task ImportMissingGamesAsync(string userId, int[] steamAppIds);
+        Task ImportMissingGamesAsync(string userId, SteamOwnedGame[] games);
+
+        /// <summary>Removes the user's Steam library (on unlink).</summary>
+        Task ClearLibraryAsync(string userId);
     }
 }

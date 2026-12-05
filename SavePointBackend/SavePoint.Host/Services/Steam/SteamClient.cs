@@ -201,10 +201,10 @@ namespace SavePoint.Host.Services.Steam
         }
 
         /// <summary>
-        /// App ids of the games on a Steam account (free games that have been played included).
+        /// The games on a Steam account (free games that have been played included), with playtime.
         /// Returns null when Steam hides them: the profile's "Game details" isn't public.
         /// </summary>
-        public async Task<IReadOnlyList<int>?> GetOwnedAppIdsAsync(string steamId, CancellationToken ct = default)
+        public async Task<IReadOnlyList<SteamOwnedGame>?> GetOwnedGamesAsync(string steamId, CancellationToken ct = default)
         {
             if (!_options.ImportAvailable)
                 throw new SteamUnavailableException("Steam library import isn't set up on this server.");
@@ -232,13 +232,21 @@ namespace SavePoint.Host.Services.Steam
                     || games.ValueKind != JsonValueKind.Array)
                 {
                     return inner.ValueKind == JsonValueKind.Object && inner.TryGetProperty("game_count", out _)
-                        ? Array.Empty<int>()
+                        ? Array.Empty<SteamOwnedGame>()
                         : null;
                 }
 
                 return games.EnumerateArray()
-                    .Select(g => g.TryGetProperty("appid", out var id) && id.TryGetInt32(out var appId) ? appId : 0)
-                    .Where(id => id > 0)
+                    .Select(g => new SteamOwnedGame
+                    {
+                        AppId = g.TryGetProperty("appid", out var id) && id.TryGetInt32(out var appId) ? appId : 0,
+                        PlaytimeMinutes = g.TryGetProperty("playtime_forever", out var p) && p.TryGetInt32(out var minutes) ? minutes : 0,
+                        // 0 means never played.
+                        LastPlayedAt = g.TryGetProperty("rtime_last_played", out var t) && t.TryGetInt64(out var unix) && unix > 0
+                            ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
+                            : null,
+                    })
+                    .Where(g => g.AppId > 0)
                     .ToList();
             }
             catch (HttpRequestException ex)

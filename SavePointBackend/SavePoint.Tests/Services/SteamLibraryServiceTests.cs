@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.States;
@@ -6,41 +6,47 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using SavePoint.BusinessLogic.Services;
 using SavePoint.BusinessLogic.Services.Interfaces;
+using SavePoint.Common.Dtos.Steam;
 using SavePoint.DAL.Repositories.Interfaces;
+using SavePoint.Entities.Steam;
 
 namespace SavePoint.Tests.Services
 {
     public class SteamLibraryServiceTests
     {
         private readonly Mock<IGameRepository> _games = new();
-        private readonly Mock<IUserListRepository> _lists = new();
-        private readonly Mock<IUserListService> _listService = new();
+        private readonly Mock<ISteamLibraryRepository> _library = new();
         private readonly Mock<IIGDBImportService> _igdb = new();
         private readonly Mock<IBackgroundJobClient> _jobs = new();
         private readonly Mock<ISteamStoreImportService> _steamStore = new();
         private readonly SteamLibraryService _service;
-        private readonly Guid _listId = Guid.NewGuid();
+        private List<SteamLibraryGame> _synced = new();
+        private bool? _removedMissing;
 
         public SteamLibraryServiceTests()
         {
-            _service = new SteamLibraryService(_games.Object, _lists.Object, _listService.Object, _igdb.Object, _jobs.Object, _steamStore.Object,
+            _service = new SteamLibraryService(_games.Object, _library.Object, _igdb.Object, _jobs.Object, _steamStore.Object,
                 NullLogger<SteamLibraryService>.Instance);
-            _listService.Setup(s => s.GetOrCreateSteamLibraryListIdAsync("u1")).ReturnsAsync(_listId);
-            _lists.Setup(r => r.AddGamesToListAsync(_listId, It.IsAny<IReadOnlyCollection<Guid>>(), UserListService.MaxGamesPerList))
-                .ReturnsAsync((Guid _, IReadOnlyCollection<Guid> ids, int _) => ids.Count);
+            _library.Setup(r => r.SyncAsync("u1", It.IsAny<IReadOnlyCollection<SteamLibraryGame>>(), It.IsAny<bool>()))
+                .Callback((string _, IReadOnlyCollection<SteamLibraryGame> e, bool remove) => { _synced = e.ToList(); _removedMissing = remove; })
+                .ReturnsAsync((string _, IReadOnlyCollection<SteamLibraryGame> e, bool _) => e.Count);
         }
 
+        private static SteamOwnedGame Owned(int appId, int minutes = 0) => new() { AppId = appId, PlaytimeMinutes = minutes };
+
         [Fact]
-        public async Task Import_AllKnown_AddsMatchesWithoutAskingIgdb()
+        public async Task Import_AllKnown_SyncsLibraryWithPlaytimeAndQueuesNothing()
         {
             var g1 = Guid.NewGuid();
             var g2 = Guid.NewGuid();
             _games.Setup(r => r.GetIdsBySteamAppIdsAsync(It.IsAny<IEnumerable<int>>()))
                 .ReturnsAsync(new Dictionary<int, Guid> { [10] = g1, [20] = g2 });
 
-            var result = await _service.ImportOwnedGamesAsync("u1", new[] { 10, 20, 20 });
+            var result = await _service.ImportOwnedGamesAsync("u1", new[] { Owned(10, 90), Owned(20), Owned(20) });
 
-            result.Should().BeEquivalentTo(new { Owned = 2, Matched = 2, Added = 2, LookingUp = 0, ListId = _listId });
+            result.Should().BeEquivalentTo(new { Owned = 2, Matched = 2, Added = 2, LookingUp = 0 });
+            _removedMissing.Should().BeTrue();
+            _synced.Single(e => e.GameId == g1).PlaytimeMinutes.Should().Be(90);
             _igdb.Verify(s => s.LinkSteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()), Times.Never);
             _jobs.Verify(j => j.Create(It.IsAny<Job>(), It.IsAny<IState>()), Times.Never);
         }
@@ -56,69 +62,66 @@ namespace SavePoint.Tests.Services
             _igdb.Setup(s => s.LinkSteamAppIdsAsync(It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 30, 40 }))))
                 .ReturnsAsync(1);
 
-            var result = await _service.ImportOwnedGamesAsync("u1", new[] { 10, 30, 40 });
+            var result = await _service.ImportOwnedGamesAsync("u1", new[] { Owned(10), Owned(30), Owned(40) });
 
-            result.Owned.Should().Be(3);
             result.Matched.Should().Be(2);
-            _lists.Verify(r => r.AddGamesToListAsync(_listId,
-                It.Is<IReadOnlyCollection<Guid>>(ids => ids.ToHashSet().SetEquals(new[] { g1, g2 })), UserListService.MaxGamesPerList));
+            _synced.Select(e => e.GameId).Should().BeEquivalentTo(new[] { g1, g2 });
         }
 
         [Fact]
         public async Task Import_IgdbFails_StillImportsWhatIsKnown()
         {
-            var g1 = Guid.NewGuid();
             _games.Setup(r => r.GetIdsBySteamAppIdsAsync(It.IsAny<IEnumerable<int>>()))
-                .ReturnsAsync(new Dictionary<int, Guid> { [10] = g1 });
+                .ReturnsAsync(new Dictionary<int, Guid> { [10] = Guid.NewGuid() });
             _igdb.Setup(s => s.LinkSteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()))
                 .ThrowsAsync(new HttpRequestException("down"));
 
-            var result = await _service.ImportOwnedGamesAsync("u1", new[] { 10, 99 });
+            var result = await _service.ImportOwnedGamesAsync("u1", new[] { Owned(10), Owned(99) });
 
             result.Matched.Should().Be(1);
             result.Added.Should().Be(1);
         }
-    
+
         [Fact]
         public async Task Import_StillMissing_QueuesBackgroundImportForJustThose()
         {
-            var g1 = Guid.NewGuid();
             _games.Setup(r => r.GetIdsBySteamAppIdsAsync(It.IsAny<IEnumerable<int>>()))
-                .ReturnsAsync(new Dictionary<int, Guid> { [10] = g1 });
+                .ReturnsAsync(new Dictionary<int, Guid> { [10] = Guid.NewGuid() });
 
-            var result = await _service.ImportOwnedGamesAsync("u1", new[] { 10, 98, 99 });
+            var result = await _service.ImportOwnedGamesAsync("u1", new[] { Owned(10), Owned(98), Owned(99) });
 
             result.LookingUp.Should().Be(2);
             _jobs.Verify(j => j.Create(
                 It.Is<Job>(job => job.Method.Name == nameof(ISteamLibraryService.ImportMissingGamesAsync)
                     && (string)job.Args[0] == "u1"
-                    && ((int[])job.Args[1]).SequenceEqual(new[] { 98, 99 })),
+                    && ((SteamOwnedGame[])job.Args[1]).Select(g => g.AppId).SequenceEqual(new[] { 98, 99 })),
                 It.IsAny<IState>()), Times.Once);
         }
 
         [Fact]
-        public async Task MissingGamesJob_ImportsThenAddsMatchesToTheList()
+        public async Task MissingGamesJob_IgdbThenSteamStore_AddsWithoutRemovingOthers()
         {
-            var list = new SavePoint.Entities.Lists.UserList { Id = _listId, UserId = "u1" };
-            var g = Guid.NewGuid();
-            _lists.Setup(r => r.GetUserDefaultListAsync("u1", UserListService.SteamLibraryListType)).ReturnsAsync(list);
+            var g98 = Guid.NewGuid();
+            var g99 = Guid.NewGuid();
+            _library.Setup(r => r.IsLinkedAsync("u1")).ReturnsAsync(true);
             _igdb.Setup(s => s.ImportGamesBySteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>())).ReturnsAsync(1);
-            _games.Setup(r => r.GetIdsBySteamAppIdsAsync(It.IsAny<IEnumerable<int>>()))
-                .ReturnsAsync(new Dictionary<int, Guid> { [98] = g });
+            _games.SetupSequence(r => r.GetIdsBySteamAppIdsAsync(It.IsAny<IEnumerable<int>>()))
+                .ReturnsAsync(new Dictionary<int, Guid> { [98] = g98 })
+                .ReturnsAsync(new Dictionary<int, Guid> { [99] = g99 });
+            _steamStore.Setup(s => s.ImportFromSteamStoreAsync(It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 99 })), default))
+                .ReturnsAsync(1);
 
-            await _service.ImportMissingGamesAsync("u1", new[] { 98, 99 });
+            await _service.ImportMissingGamesAsync("u1", new[] { Owned(98), Owned(99, 30) });
 
-            _lists.Verify(r => r.AddGamesToListAsync(_listId,
-                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == g), UserListService.MaxGamesPerList));
-            // Only what IGDB didn't have goes to the Steam store.
-            _steamStore.Verify(s => s.ImportFromSteamStoreAsync(
-                It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 99 })), default));
+            _removedMissing.Should().BeFalse();
+            _synced.Select(e => e.GameId).Should().BeEquivalentTo(new[] { g98, g99 });
+            _synced.Single(e => e.GameId == g99).PlaytimeMinutes.Should().Be(30);
         }
 
         [Fact]
-        public async Task MissingGamesJob_AccountGone_DoesNothing()
+        public async Task MissingGamesJob_NotLinkedAnymore_DoesNothing()
         {
-            await _service.ImportMissingGamesAsync("gone", new[] { 98 });
+            await _service.ImportMissingGamesAsync("gone", new[] { Owned(98) });
 
             _igdb.Verify(s => s.ImportGamesBySteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()), Times.Never);
         }

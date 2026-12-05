@@ -7,7 +7,6 @@
         public string? SteamId { get; set; }
         public string? ProfileUrl { get; set; }
         public DateTime? LastImportAt { get; set; }
-        public Guid? LibraryListId { get; set; }
 
         /// <summary>False when the server has no Steam Web API key: linking works, importing doesn't.</summary>
         public bool ImportAvailable { get; set; }
@@ -21,13 +20,11 @@
         /// <summary>Owned games that SavePoint has in its catalogue.</summary>
         public int Matched { get; set; }
 
-        /// <summary>Games newly added to the Steam library list by this import.</summary>
+        /// <summary>Games new in the user's Steam library on SavePoint after this import.</summary>
         public int Added { get; set; }
 
         /// <summary>Owned games not in the catalogue yet, being looked up on IGDB in the background.</summary>
         public int LookingUp { get; set; }
-
-        public Guid ListId { get; set; }
     }
 }
 
@@ -59,5 +56,26 @@ namespace SavePoint.Common.Dtos.Steam
         public bool Windows { get; set; }
         public bool Mac { get; set; }
         public bool Linux { get; set; }
+    }
+}
+
+namespace SavePoint.Common.Dtos.Steam
+{
+    /// <summary>One game from a Steam account's library, as GetOwnedGames reports it.</summary>
+    public class SteamOwnedGame
+    {
+        public int AppId { get; set; }
+        public int PlaytimeMinutes { get; set; }
+        public DateTime? LastPlayedAt { get; set; }
+    }
+
+    public class SteamLibraryEntryDto
+    {
+        public SavePoint.Common.Dtos.Games.GameCardDto Game { get; set; } = new();
+
+        /// <summary>The app id the user owns: "Play" starts this one.</summary>
+        public int SteamAppId { get; set; }
+        public int PlaytimeMinutes { get; set; }
+        public DateTime? LastPlayedAt { get; set; }
     }
 }

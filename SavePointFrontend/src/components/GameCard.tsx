@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bookmark, BookmarkCheck, Check } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Check, Play } from 'lucide-react';
 import GameDetailsModal from './GameDetailsModal';
 import { GameCardDto } from '../interfaces/types';
 import { coverSrc, formatRating, handleCoverError, ratingTone, releaseYear } from '../lib/games';
@@ -10,9 +10,13 @@ interface GameCardProps {
   game: GameCardDto;
   /** Draw the shelf ledge under the cover (home page rows). */
   onShelf?: boolean;
+  /** Steam app id to start with a Play button on the cover (Steam library page). */
+  playAppId?: number;
+  /** Replaces the release year under the title (e.g. playtime). */
+  detail?: string;
 }
 
-const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false }) => {
+const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false, playAppId, detail }) => {
   const dialog = useGameDialog();
   const { statusOf, setStatus } = useTracking();
   // Fallback for when the card is used outside the app's dialog provider.
@@ -65,8 +69,20 @@ const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false }) => {
             {rating}
           </span>
         </div>
-        <span className="mt-0.5 block text-xs text-muted">{year}</span>
+        <span className="mt-0.5 block text-xs text-muted">{detail ?? year}</span>
       </button>
+
+      {playAppId ? (
+        // Starts the game in the Steam app on this computer; the browser asks once whether to open Steam.
+        <a
+          href={`steam://rungameid/${playAppId}`}
+          className="btn btn-primary btn-xs absolute left-1.5 top-1.5 h-8 gap-1 px-2.5 shadow-md"
+          aria-label={`Play ${game.name} on Steam`}
+          title="Opens the Steam app on this computer"
+        >
+          <Play size={13} fill="currentColor" aria-hidden="true" /> Play
+        </a>
+      ) : null}
 
       {status !== 'finished' && (
         <button

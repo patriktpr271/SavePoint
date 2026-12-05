@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import TwoFactorSection from '../components/TwoFactorSection';
-import SteamSection from '../components/SteamSection';
 import { UserProfileDto, UserListDto, PagedResult } from '../interfaces/types';
 import { User, Calendar, List, Lock, Plus, ThumbsUp, ThumbsDown, Globe, Mail, Star, CheckCircle } from 'lucide-react';
 
@@ -217,7 +216,10 @@ const UserProfilePage: React.FC = () => {
               </div>
             </div>
           </dl>
-          <SteamSection />
+          <p className="mt-10 text-sm text-base-content/75">
+            Steam account, library import and Play are on the{' '}
+            <Link to="/steam" className="link">Steam library</Link> page.
+          </p>
           <TwoFactorSection />
         </aside>
       </div>

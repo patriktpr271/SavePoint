@@ -16,6 +16,7 @@ namespace SavePoint.Host.Configuration
             services.AddScoped<IPlatfromRepository, PlatfromRepository>();
             services.AddScoped<IPopularityRepository, PopularityRepository>();
             services.AddScoped<IUserListRepository, UserListRepository>();
+            services.AddScoped<ISteamLibraryRepository, SteamLibraryRepository>();
             services.AddScoped<IImportJobRunRepository, ImportJobRunRepository>();
             services.AddScoped<IImportStatisticsRepository, ImportStatisticsRepository>();
 

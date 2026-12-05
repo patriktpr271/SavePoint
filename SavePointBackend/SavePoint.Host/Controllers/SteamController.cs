@@ -1,14 +1,12 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
-using SavePoint.BusinessLogic.Services;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Steam;
-using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Users;
 using SavePoint.Host.Configuration;
 using SavePoint.Host.Services.Steam;
@@ -25,27 +23,25 @@ namespace SavePoint.Host.Controllers
     public class SteamController : ControllerBase
     {
         private const string CallbackPath = "/api/steam/link/callback";
-        private const string ProfilePath = "/profile";
+        private const string LibraryPath = "/steam";
         private static readonly TimeSpan LinkStateLifetime = TimeSpan.FromMinutes(10);
 
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SteamClient _steam;
         private readonly SteamOptions _steamOptions;
         private readonly ISteamLibraryService _library;
-        private readonly IUserListRepository _lists;
         private readonly AccountOptions _account;
         private readonly ITimeLimitedDataProtector _stateProtector;
         private readonly ILogger<SteamController> _logger;
 
         public SteamController(UserManager<ApplicationUser> userManager, SteamClient steam, SteamOptions steamOptions,
-            ISteamLibraryService library, IUserListRepository lists, AccountOptions account,
+            ISteamLibraryService library, AccountOptions account,
             IDataProtectionProvider dataProtection, ILogger<SteamController> logger)
         {
             _userManager = userManager;
             _steam = steam;
             _steamOptions = steamOptions;
             _library = library;
-            _lists = lists;
             _account = account;
             _stateProtector = dataProtection.CreateProtector("SavePoint.SteamLink").ToTimeLimitedDataProtector();
             _logger = logger;
@@ -55,15 +51,12 @@ namespace SavePoint.Host.Controllers
         public async Task<ActionResult<SteamStatusDto>> GetStatus()
         {
             var user = await CurrentUserAsync();
-            var list = user.SteamId == null ? null
-                : await _lists.GetUserDefaultListAsync(user.Id, UserListService.SteamLibraryListType);
             return new SteamStatusDto
             {
                 Linked = user.SteamId != null,
                 SteamId = user.SteamId,
                 ProfileUrl = user.SteamId == null ? null : $"https://steamcommunity.com/profiles/{user.SteamId}",
                 LastImportAt = user.SteamLastImportAt,
-                LibraryListId = list?.Id,
                 ImportAvailable = _steamOptions.ImportAvailable,
             };
         }
@@ -81,7 +74,7 @@ namespace SavePoint.Host.Controllers
             return Redirect(SteamClient.BuildLoginUrl(ReturnToUrl(state), BaseUrl()));
         }
 
-        /// <summary>Step 2: Steam sends the browser back here. Ends on the profile page with ?steam=... saying how it went.</summary>
+        /// <summary>Step 2: Steam sends the browser back here. Ends on the Steam library page with ?steam=... saying how it went.</summary>
         [HttpGet("link/callback")]
         [AllowAnonymous] // answers with a redirect either way, never a 401 page
         [EnableRateLimiting(HostingConfiguration.AuthRateLimitPolicy)]
@@ -89,7 +82,7 @@ namespace SavePoint.Host.Controllers
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (userId == null)
-                return BackToProfile("signed-out");
+                return BackToLibrary("signed-out");
 
             string stateUserId;
             try
@@ -98,13 +91,13 @@ namespace SavePoint.Host.Controllers
             }
             catch (System.Security.Cryptography.CryptographicException)
             {
-                return BackToProfile("expired");
+                return BackToLibrary("expired");
             }
             if (stateUserId != userId)
-                return BackToProfile("expired");
+                return BackToLibrary("expired");
 
             if (Request.Query["openid.mode"] == "cancel")
-                return BackToProfile("cancelled");
+                return BackToLibrary("cancelled");
 
             var openIdParams = Request.Query
                 .Where(q => q.Key.StartsWith("openid.", StringComparison.Ordinal))
@@ -118,20 +111,20 @@ namespace SavePoint.Host.Controllers
             catch (SteamUnavailableException ex)
             {
                 _logger.LogWarning(ex, "Steam sign-in check failed");
-                return BackToProfile("unavailable");
+                return BackToLibrary("unavailable");
             }
             if (steamId == null)
-                return BackToProfile("failed");
+                return BackToLibrary("failed");
 
             var user = await _userManager.FindByIdAsync(userId);
             if (user == null)
-                return BackToProfile("signed-out");
+                return BackToLibrary("signed-out");
 
             if (user.SteamId == steamId)
-                return BackToProfile("linked");
+                return BackToLibrary("linked");
 
             if (await _userManager.Users.AnyAsync(u => u.SteamId == steamId && u.Id != userId, ct))
-                return BackToProfile("taken");
+                return BackToLibrary("taken");
 
             user.SteamId = steamId;
             user.SteamLastImportAt = null;
@@ -140,14 +133,24 @@ namespace SavePoint.Host.Controllers
             {
                 // Lost a race with another account linking the same Steam account (unique index).
                 _logger.LogWarning("Linking Steam account failed: {Errors}", string.Join("; ", result.Errors.Select(e => e.Description)));
-                return BackToProfile("taken");
+                return BackToLibrary("taken");
             }
 
             _logger.LogInformation("User {UserId} linked a Steam account", userId);
-            return BackToProfile("linked");
+            return BackToLibrary("linked");
         }
 
-        /// <summary>Removes the link. The "Steam library" list and its games stay.</summary>
+        /// <summary>The signed-in user's Steam library on SavePoint, most recently played first.</summary>
+        [HttpGet("library")]
+        public async Task<ActionResult<List<SteamLibraryEntryDto>>> GetLibrary()
+        {
+            var user = await CurrentUserAsync();
+            if (user.SteamId == null)
+                return new List<SteamLibraryEntryDto>();
+            return await _library.GetLibraryAsync(user.Id);
+        }
+
+        /// <summary>Removes the link and the imported library.</summary>
         [HttpDelete("link")]
         public async Task<IActionResult> Unlink()
         {
@@ -158,10 +161,11 @@ namespace SavePoint.Host.Controllers
             user.SteamId = null;
             user.SteamLastImportAt = null;
             await _userManager.UpdateAsync(user);
+            await _library.ClearLibraryAsync(user.Id);
             return NoContent();
         }
 
-        /// <summary>Reads the linked account's games from Steam and adds the ones SavePoint knows to the "Steam library" list.</summary>
+        /// <summary>Reads the linked account's games from Steam and brings the user's Steam library on SavePoint up to date.</summary>
         [HttpPost("import")]
         [EnableRateLimiting(HostingConfiguration.AuthRateLimitPolicy)]
         public async Task<ActionResult<SteamImportResultDto>> Import(CancellationToken ct)
@@ -170,10 +174,10 @@ namespace SavePoint.Host.Controllers
             if (user.SteamId == null)
                 return BadRequest(new { message = "Link your Steam account first." });
 
-            IReadOnlyList<int>? appIds;
+            IReadOnlyList<SteamOwnedGame>? owned;
             try
             {
-                appIds = await _steam.GetOwnedAppIdsAsync(user.SteamId, ct);
+                owned = await _steam.GetOwnedGamesAsync(user.SteamId, ct);
             }
             catch (SteamUnavailableException ex)
             {
@@ -181,7 +185,7 @@ namespace SavePoint.Host.Controllers
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = ex.Message });
             }
 
-            if (appIds == null)
+            if (owned == null)
             {
                 return BadRequest(new
                 {
@@ -191,7 +195,7 @@ namespace SavePoint.Host.Controllers
                 });
             }
 
-            var result = await _library.ImportOwnedGamesAsync(user.Id, appIds);
+            var result = await _library.ImportOwnedGamesAsync(user.Id, owned);
 
             user.SteamLastImportAt = DateTime.UtcNow;
             await _userManager.UpdateAsync(user);
@@ -210,6 +214,6 @@ namespace SavePoint.Host.Controllers
         // Data-protection output is base64url, so it goes into the query as is.
         private string ReturnToUrl(string state) => $"{BaseUrl()}{CallbackPath}?state={state}";
 
-        private RedirectResult BackToProfile(string outcome) => Redirect($"{BaseUrl()}{ProfilePath}?steam={outcome}");
+        private RedirectResult BackToLibrary(string outcome) => Redirect($"{BaseUrl()}{LibraryPath}?steam={outcome}");
     }
 }

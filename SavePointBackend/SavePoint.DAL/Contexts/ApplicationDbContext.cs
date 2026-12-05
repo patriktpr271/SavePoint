@@ -46,6 +46,7 @@ namespace SavePoint.DAL.Contexts
 
         // Admin area
         public DbSet<AdminAuditEntry> AdminAuditEntries { get; set; }
+        public DbSet<SavePoint.Entities.Steam.SteamLibraryGame> SteamLibraryGames { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -58,6 +59,15 @@ namespace SavePoint.DAL.Contexts
                 entity.HasIndex(u => new { u.EmailConfirmed, u.CreatedAt });
                 entity.Property(u => u.SteamId).HasMaxLength(20);
                 entity.HasIndex(u => u.SteamId).IsUnique();
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Steam.SteamLibraryGame>(entity =>
+            {
+                entity.HasKey(s => s.Id);
+                entity.HasIndex(s => new { s.UserId, s.GameId }).IsUnique();
+                entity.Property(s => s.UserId).IsRequired();
+                entity.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(s => s.Game).WithMany().HasForeignKey(s => s.GameId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<AdminAuditEntry>(entity =>

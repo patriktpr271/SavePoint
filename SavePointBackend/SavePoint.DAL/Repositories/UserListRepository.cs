@@ -173,31 +173,6 @@ namespace SavePoint.DAL.Repositories
 			return listItem;
 		}
 
-		public async Task<int> AddGamesToListAsync(Guid listId, IReadOnlyCollection<Guid> gameIds, int maxItems)
-		{
-			var existing = await _context.UserListItems
-				.Where(i => i.UserListId == listId)
-				.Select(i => i.GameId)
-				.ToListAsync();
-			var existingSet = existing.ToHashSet();
-			var room = Math.Max(0, maxItems - existingSet.Count);
-
-			var now = DateTime.UtcNow;
-			var toAdd = gameIds
-				.Distinct()
-				.Where(id => !existingSet.Contains(id))
-				.Take(room)
-				.Select(id => new UserListItem { Id = Guid.NewGuid(), UserListId = listId, GameId = id, CreatedAt = now, UpdatedAt = now })
-				.ToList();
-
-			if (toAdd.Count == 0)
-				return 0;
-
-			await _context.UserListItems.AddRangeAsync(toAdd);
-			await _context.SaveChangesAsync();
-			return toAdd.Count;
-		}
-
 		public async Task RemoveGameFromListAsync(Guid listId, Guid gameId)
 		{
 			var listItem = await GetListItemAsync(listId, gameId);
