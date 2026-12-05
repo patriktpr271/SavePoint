@@ -92,9 +92,9 @@ namespace SavePoint.IntegrationTests.Steam
         {
             var (client, _) = Create("""{"response":{"game_count":2,"games":[{"appid":730,"playtime_forever":125,"rtime_last_played":1733400000},{"appid":570,"rtime_last_played":0}]}}""");
 
-            var games = await client.GetOwnedGamesAsync(SteamId);
+            var games = (await client.GetOwnedGamesAsync(SteamId))!;
 
-            games!.Select(g => g.AppId).Should().Equal(730, 570);
+            games.Select(g => g.AppId).Should().Equal(730, 570);
             games[0].PlaytimeMinutes.Should().Be(125);
             games[0].LastPlayedAt.Should().Be(DateTimeOffset.FromUnixTimeSeconds(1733400000).UtcDateTime);
             games[1].LastPlayedAt.Should().BeNull();
