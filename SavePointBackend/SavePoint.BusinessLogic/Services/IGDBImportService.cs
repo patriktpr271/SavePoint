@@ -300,6 +300,70 @@ namespace SavePoint.BusinessLogic.Services
 			return totalUpdated;
 		}
 
+		public async Task<int> ImportGamesBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds)
+		{
+			const int uidsPerRequest = 200;
+			// IGDB game id -> the Steam app id it was found by.
+			var found = new Dictionary<long, int>();
+			foreach (var chunk in steamAppIds.Distinct().Chunk(uidsPerRequest))
+			{
+				var uids = string.Join(",", chunk.Select(id => $"\"{id}\""));
+				foreach (var (gameId, appId) in await QuerySteamExternalGamesAsync($"uid = ({uids})", 500))
+					found.TryAdd(gameId, appId);
+			}
+			if (found.Count == 0)
+				return 0;
+
+			// Games already in the database only need the app id (the request-time lookup may have missed them).
+			var existing = await _gameRepository.GetExistingExternalIdsAsync(found.Keys);
+			var known = found.Where(kv => existing.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+			if (known.Count > 0)
+				await _gameRepository.SetSteamAppIdsByExternalIdAsync(known);
+
+			var missing = found.Keys.Where(id => !existing.Contains(id)).ToList();
+			if (missing.Count == 0)
+				return 0;
+
+			// Someone owns these, so they come in without the mainstream filter the catalogue sync uses.
+			var referenceData = await LoadReferenceDataAsync();
+			_gameRepository.ClearTracking();
+
+			var added = 0;
+			foreach (var chunk in missing.Chunk(BATCH_SIZE))
+			{
+				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
+					IGDBClient.Endpoints.Games,
+					$"fields {GAME_FIELDS}; where id = ({string.Join(",", chunk)}); limit {BATCH_SIZE};"
+				));
+
+				var newGames = new List<Game>();
+				foreach (var game in games)
+				{
+					if (game?.Id is not long externalId || string.IsNullOrWhiteSpace(game.Name))
+						continue;
+					try
+					{
+						var entity = CreateGameEntity(game, referenceData);
+						// The app id the owner has, which is what their library is matched by.
+						entity.SteamAppId = found[externalId];
+						newGames.Add(entity);
+					}
+					catch (Exception ex)
+					{
+						Console.WriteLine($"Error processing game {game.Name} (IGDB {externalId}): {ex.Message}");
+					}
+				}
+
+				var saved = await SaveNewGamesAsync(newGames);
+				added += saved.Count;
+				await ImportPopularityForGamesBatch(saved.Select(g => g.ExternalId!.Value).ToList());
+				_gameRepository.ClearTracking();
+			}
+
+			Console.WriteLine($"Steam games import: {found.Count} found on IGDB, {added} new games added");
+			return added;
+		}
+
 		/// <summary>
 		/// Full sync: imports every game that matches <see cref="IgdbGameFilter"/> and is not in the database yet.
 		/// Games already in the database are skipped, so a stopped run can simply be started again.

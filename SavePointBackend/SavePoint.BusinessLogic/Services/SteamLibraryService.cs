@@ -1,3 +1,4 @@
+﻿using Hangfire;
 using Microsoft.Extensions.Logging;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Steam;
@@ -11,11 +12,17 @@ namespace SavePoint.BusinessLogic.Services
         private readonly IUserListRepository _userListRepository;
         private readonly IUserListService _userListService;
         private readonly IIGDBImportService _importService;
+        private readonly IBackgroundJobClient _jobs;
         private readonly ILogger<SteamLibraryService> _logger;
 
+        /// <summary>Most app ids one background job looks up (a big library is still a few IGDB calls).</summary>
+        public const int MaxMissingPerJob = 2000;
+
         public SteamLibraryService(IGameRepository gameRepository, IUserListRepository userListRepository,
-            IUserListService userListService, IIGDBImportService importService, ILogger<SteamLibraryService> logger)
+            IUserListService userListService, IIGDBImportService importService, IBackgroundJobClient jobs,
+            ILogger<SteamLibraryService> logger)
         {
+            _jobs = jobs;
             _gameRepository = gameRepository;
             _userListRepository = userListRepository;
             _userListService = userListService;
@@ -51,13 +58,37 @@ namespace SavePoint.BusinessLogic.Services
             var listId = await _userListService.GetOrCreateSteamLibraryListIdAsync(userId);
             var added = await _userListRepository.AddGamesToListAsync(listId, matched.Values.ToList(), UserListService.MaxGamesPerList);
 
+            // The rest may be on IGDB but outside the catalogue (the sync only takes mainstream games):
+            // import those in the background, they join the list when done.
+            var stillMissing = appIds.Where(id => !matched.ContainsKey(id)).Take(MaxMissingPerJob).ToArray();
+            if (stillMissing.Length > 0)
+                _jobs.Enqueue<ISteamLibraryService>(s => s.ImportMissingGamesAsync(userId, stillMissing));
+
             return new SteamImportResultDto
             {
                 Owned = appIds.Count,
                 Matched = matched.Count,
                 Added = added,
+                LookingUp = stillMissing.Length,
                 ListId = listId,
             };
+        }
+
+        public async Task ImportMissingGamesAsync(string userId, int[] steamAppIds)
+        {
+            // The list was made by the import that queued this job; gone means the account is gone.
+            var list = await _userListRepository.GetUserDefaultListAsync(userId, UserListService.SteamLibraryListType);
+            if (list == null)
+                return;
+
+            var imported = await _importService.ImportGamesBySteamAppIdsAsync(steamAppIds);
+            var matched = await _gameRepository.GetIdsBySteamAppIdsAsync(steamAppIds);
+            var added = matched.Count == 0 ? 0
+                : await _userListRepository.AddGamesToListAsync(list.Id, matched.Values.ToList(), UserListService.MaxGamesPerList);
+
+            _logger.LogInformation(
+                "Steam games job for {UserId}: {Requested} app ids, {Imported} games imported, {Added} added to the list",
+                userId, steamAppIds.Length, imported, added);
         }
     }
 }

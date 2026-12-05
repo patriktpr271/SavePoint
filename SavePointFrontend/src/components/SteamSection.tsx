@@ -17,6 +17,7 @@ interface ImportResult {
   owned: number;
   matched: number;
   added: number;
+  lookingUp: number;
   listId: string;
 }
 
@@ -79,13 +80,16 @@ const SteamSection: React.FC = () => {
         setNotice({ ok: false, text: errorText(result, 'The import didn’t work. Try again.')[0] });
         return;
       }
-      const { owned, matched, added } = result.data;
+      const { owned, matched, added, lookingUp } = result.data;
       setNotice({
         ok: true,
         text:
           `${owned} ${owned === 1 ? 'game' : 'games'} on Steam, ${matched} found on SavePoint, ` +
           `${added} new in your Steam library list.` +
-          (matched < owned ? ' Tools, demos and very small games often aren’t in the catalogue.' : ''),
+          (lookingUp > 0
+            ? ` Looking up the other ${lookingUp} on IGDB now: the ones it knows join the list in a minute or two. ` +
+              'Tools, demos and soundtracks usually aren’t there.'
+            : ''),
       });
       await loadStatus();
     });

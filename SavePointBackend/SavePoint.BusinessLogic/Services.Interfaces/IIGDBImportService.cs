@@ -46,5 +46,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// Used by the Steam library import for games the backfill hasn't reached. Returns rows updated.
 		/// </summary>
 		Task<int> LinkSteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds);
+
+		/// <summary>
+		/// Imports the IGDB games behind these Steam app ids that aren't in the database yet, without the
+		/// mainstream filter (someone owns them), and stores the app id on ones that are. Returns games added.
+		/// </summary>
+		Task<int> ImportGamesBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds);
 	}
 }

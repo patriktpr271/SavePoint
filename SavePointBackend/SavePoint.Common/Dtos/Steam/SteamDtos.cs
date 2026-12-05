@@ -1,4 +1,4 @@
-namespace SavePoint.Common.Dtos.Steam
+﻿namespace SavePoint.Common.Dtos.Steam
 {
     /// <summary>The signed-in user's Steam link, for the profile page.</summary>
     public class SteamStatusDto
@@ -23,6 +23,9 @@ namespace SavePoint.Common.Dtos.Steam
 
         /// <summary>Games newly added to the Steam library list by this import.</summary>
         public int Added { get; set; }
+
+        /// <summary>Owned games not in the catalogue yet, being looked up on IGDB in the background.</summary>
+        public int LookingUp { get; set; }
 
         public Guid ListId { get; set; }
     }
