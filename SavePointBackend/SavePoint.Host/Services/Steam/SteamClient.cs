@@ -1,4 +1,8 @@
+﻿using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using SavePoint.BusinessLogic.Services.Interfaces;
+using SavePoint.Common.Dtos.Steam;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -22,7 +26,7 @@ namespace SavePoint.Host.Services.Steam
     /// The two Steam calls SavePoint makes: "Sign in through Steam" (OpenID 2.0) and reading a library
     /// (IPlayerService/GetOwnedGames).
     /// </summary>
-    public partial class SteamClient
+    public partial class SteamClient : ISteamStoreClient
     {
         public const string OpenIdEndpoint = "https://steamcommunity.com/openid/login";
         private const string OpenIdNs = "http://specs.openid.net/auth/2.0";
@@ -39,6 +43,103 @@ namespace SavePoint.Host.Services.Steam
 
         [GeneratedRegex(@"^https://steamcommunity\.com/openid/id/(\d{17})$")]
         private static partial Regex ClaimedIdPattern();
+
+        [GeneratedRegex("<[^>]+>")]
+        private static partial Regex HtmlTag();
+
+        private static readonly string[] ReleaseDateFormats = { "MMM d, yyyy", "d MMM, yyyy", "MMMM d, yyyy", "d MMMM, yyyy", "MMM yyyy", "MMMM yyyy" };
+
+        /// <summary>Store details for one app; see <see cref="ISteamStoreClient"/>.</summary>
+        public async Task<SteamAppDetails?> GetAppDetailsAsync(int appId, CancellationToken ct = default)
+        {
+            var url = $"https://store.steampowered.com/api/appdetails?appids={appId}&l=english&cc=us";
+            JsonElement data;
+            try
+            {
+                using var response = await _http.GetAsync(url, ct);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests || response.StatusCode == HttpStatusCode.Forbidden)
+                    throw new SteamRateLimitedException();
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+                // {"<appid>": {"success": true, "data": {...}}}; success is false for removed apps.
+                if (!doc.RootElement.TryGetProperty(appId.ToString(CultureInfo.InvariantCulture), out var entry)
+                    || !entry.TryGetProperty("success", out var ok) || ok.ValueKind != JsonValueKind.True
+                    || !entry.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Object)
+                    return null;
+                data = d.Clone();
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+
+            var details = new SteamAppDetails
+            {
+                AppId = appId,
+                Type = Str(data, "type") ?? string.Empty,
+                Name = (Str(data, "name") ?? string.Empty).Trim(),
+                ShortDescription = PlainText(Str(data, "short_description")),
+                Developers = StrArray(data, "developers"),
+                Publishers = StrArray(data, "publishers"),
+                Genres = data.TryGetProperty("genres", out var genres) && genres.ValueKind == JsonValueKind.Array
+                    ? genres.EnumerateArray().Select(g => Str(g, "description")).OfType<string>().ToList()
+                    : new List<string>(),
+            };
+
+            if (data.TryGetProperty("platforms", out var platforms) && platforms.ValueKind == JsonValueKind.Object)
+            {
+                details.Windows = platforms.TryGetProperty("windows", out var w) && w.ValueKind == JsonValueKind.True;
+                details.Mac = platforms.TryGetProperty("mac", out var m) && m.ValueKind == JsonValueKind.True;
+                details.Linux = platforms.TryGetProperty("linux", out var l) && l.ValueKind == JsonValueKind.True;
+            }
+
+            if (data.TryGetProperty("release_date", out var release) && release.ValueKind == JsonValueKind.Object
+                && Str(release, "date") is string date
+                && DateTime.TryParseExact(date.Trim(), ReleaseDateFormats, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var parsed))
+            {
+                details.ReleaseDate = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            }
+
+            // The portrait library image matches the IGDB covers; not every app has one.
+            var portrait = $"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{appId}/library_600x900.jpg";
+            details.CoverUrl = await ExistsAsync(portrait, ct) ? portrait : Str(data, "header_image");
+            return details;
+        }
+
+        private async Task<bool> ExistsAsync(string url, CancellationToken ct)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Head, url);
+                using var response = await _http.SendAsync(request, ct);
+                return response.IsSuccessStatusCode;
+            }
+            catch (HttpRequestException)
+            {
+                return false;
+            }
+        }
+
+        private static string? Str(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        private static List<string> StrArray(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+                ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim())
+                    .Where(x => x.Length > 0).ToList()
+                : new List<string>();
+
+        private static string? PlainText(string? html)
+        {
+            if (string.IsNullOrWhiteSpace(html))
+                return null;
+            var text = WebUtility.HtmlDecode(HtmlTag().Replace(html, " "));
+            return Regex.Replace(text, @"\s+", " ").Trim();
+        }
 
         /// <summary>Where to send the browser to sign in on Steam. Steam sends it back to <paramref name="returnTo"/>.</summary>
         public static string BuildLoginUrl(string returnTo, string realm) =>

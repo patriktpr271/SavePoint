@@ -30,3 +30,34 @@
         public Guid ListId { get; set; }
     }
 }
+
+namespace SavePoint.Common.Dtos.Steam
+{
+    /// <summary>What Steam's store says about an app (store.steampowered.com/api/appdetails), as SavePoint uses it.</summary>
+    public class SteamAppDetails
+    {
+        public int AppId { get; set; }
+
+        /// <summary>Steam's app type: "game", "dlc", "demo", "music", "video", "tool"…</summary>
+        public string Type { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+
+        /// <summary>Plain text (HTML removed).</summary>
+        public string? ShortDescription { get; set; }
+
+        /// <summary>Portrait library image if Steam has one, otherwise the wide store header.</summary>
+        public string? CoverUrl { get; set; }
+
+        /// <summary>Null when Steam gives no usable date ("Coming soon", "Q3 2027"…).</summary>
+        public DateTime? ReleaseDate { get; set; }
+
+        public List<string> Developers { get; set; } = new();
+        public List<string> Publishers { get; set; } = new();
+
+        /// <summary>Steam genre names in English ("Action", "RPG", "Indie"…).</summary>
+        public List<string> Genres { get; set; } = new();
+        public bool Windows { get; set; }
+        public bool Mac { get; set; }
+        public bool Linux { get; set; }
+    }
+}

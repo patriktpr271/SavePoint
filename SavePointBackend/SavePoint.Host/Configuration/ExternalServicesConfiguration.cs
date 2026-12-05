@@ -30,6 +30,7 @@ namespace SavePoint.Host.Configuration
                 client.Timeout = TimeSpan.FromSeconds(15);
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("SavePoint");
             });
+            services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.ISteamStoreClient>(sp => sp.GetRequiredService<SteamClient>());
 
             return services;
         }

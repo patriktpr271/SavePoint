@@ -17,12 +17,13 @@ namespace SavePoint.Tests.Services
         private readonly Mock<IUserListService> _listService = new();
         private readonly Mock<IIGDBImportService> _igdb = new();
         private readonly Mock<IBackgroundJobClient> _jobs = new();
+        private readonly Mock<ISteamStoreImportService> _steamStore = new();
         private readonly SteamLibraryService _service;
         private readonly Guid _listId = Guid.NewGuid();
 
         public SteamLibraryServiceTests()
         {
-            _service = new SteamLibraryService(_games.Object, _lists.Object, _listService.Object, _igdb.Object, _jobs.Object,
+            _service = new SteamLibraryService(_games.Object, _lists.Object, _listService.Object, _igdb.Object, _jobs.Object, _steamStore.Object,
                 NullLogger<SteamLibraryService>.Instance);
             _listService.Setup(s => s.GetOrCreateSteamLibraryListIdAsync("u1")).ReturnsAsync(_listId);
             _lists.Setup(r => r.AddGamesToListAsync(_listId, It.IsAny<IReadOnlyCollection<Guid>>(), UserListService.MaxGamesPerList))
@@ -109,6 +110,9 @@ namespace SavePoint.Tests.Services
 
             _lists.Verify(r => r.AddGamesToListAsync(_listId,
                 It.Is<IReadOnlyCollection<Guid>>(ids => ids.Single() == g), UserListService.MaxGamesPerList));
+            // Only what IGDB didn't have goes to the Steam store.
+            _steamStore.Verify(s => s.ImportFromSteamStoreAsync(
+                It.Is<IReadOnlyCollection<int>>(ids => ids.SequenceEqual(new[] { 99 })), default));
         }
 
         [Fact]

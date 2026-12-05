@@ -1,4 +1,4 @@
-using SavePoint.BusinessLogic.Services;
+﻿using SavePoint.BusinessLogic.Services;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -16,6 +16,7 @@ namespace SavePoint.Host.Configuration
             services.AddScoped<ILookupService, LookupService>();
             services.AddScoped<IUserListService, UserListService>();
             services.AddScoped<ISteamLibraryService, SteamLibraryService>();
+            services.AddScoped<ISteamStoreImportService, SteamStoreImportService>();
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<IBackgroundJobService, BackgroundJobService>();
             services.AddScoped<SavePoint.Host.Services.AccountCleanupJob>();

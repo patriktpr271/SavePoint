@@ -24,6 +24,16 @@ namespace SavePoint.DAL.Repositories
 			return await _context.Companies.ToListAsync();
 		}
 
+		public async Task<List<Company>> GetByNamesAsync(IEnumerable<string> names)
+		{
+			var lowered = names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim().ToLower()).Distinct().ToList();
+			if (lowered.Count == 0)
+				return new List<Company>();
+			return await _context.Companies.AsNoTracking()
+				.Where(c => lowered.Contains(c.Name.ToLower()))
+				.ToListAsync();
+		}
+
 		public async Task<List<Company>> GetByExternalIds(IEnumerable<long> externalIds)
 		{
 			var externalIdsList = externalIds.ToList();

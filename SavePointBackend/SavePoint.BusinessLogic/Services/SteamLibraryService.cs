@@ -13,6 +13,7 @@ namespace SavePoint.BusinessLogic.Services
         private readonly IUserListService _userListService;
         private readonly IIGDBImportService _importService;
         private readonly IBackgroundJobClient _jobs;
+        private readonly ISteamStoreImportService _steamStore;
         private readonly ILogger<SteamLibraryService> _logger;
 
         /// <summary>Most app ids one background job looks up (a big library is still a few IGDB calls).</summary>
@@ -20,8 +21,9 @@ namespace SavePoint.BusinessLogic.Services
 
         public SteamLibraryService(IGameRepository gameRepository, IUserListRepository userListRepository,
             IUserListService userListService, IIGDBImportService importService, IBackgroundJobClient jobs,
-            ILogger<SteamLibraryService> logger)
+            ISteamStoreImportService steamStore, ILogger<SteamLibraryService> logger)
         {
+            _steamStore = steamStore;
             _jobs = jobs;
             _gameRepository = gameRepository;
             _userListRepository = userListRepository;
@@ -83,12 +85,21 @@ namespace SavePoint.BusinessLogic.Services
 
             var imported = await _importService.ImportGamesBySteamAppIdsAsync(steamAppIds);
             var matched = await _gameRepository.GetIdsBySteamAppIdsAsync(steamAppIds);
+
+            // What IGDB doesn't know either: build it from Steam's store page (games only).
+            var notOnIgdb = steamAppIds.Where(id => !matched.ContainsKey(id)).ToList();
+            var fromSteam = notOnIgdb.Count == 0 ? 0 : await _steamStore.ImportFromSteamStoreAsync(notOnIgdb);
+            if (fromSteam > 0)
+            {
+                foreach (var (appId, gameId) in await _gameRepository.GetIdsBySteamAppIdsAsync(notOnIgdb))
+                    matched[appId] = gameId;
+            }
             var added = matched.Count == 0 ? 0
                 : await _userListRepository.AddGamesToListAsync(list.Id, matched.Values.ToList(), UserListService.MaxGamesPerList);
 
             _logger.LogInformation(
-                "Steam games job for {UserId}: {Requested} app ids, {Imported} games imported, {Added} added to the list",
-                userId, steamAppIds.Length, imported, added);
+                "Steam games job for {UserId}: {Requested} app ids, {Imported} from IGDB, {FromSteam} from the Steam store, {Added} added to the list",
+                userId, steamAppIds.Length, imported, fromSteam, added);
         }
     }
 }

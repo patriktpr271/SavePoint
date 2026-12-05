@@ -158,7 +158,10 @@ namespace SavePoint.DAL.Repositories
 
 		public async Task InsertOrUpdateAsync(Game game)
 		{
-			var existing = await GetByExternalIdAsync(game.ExternalId);
+			var existing = game.ExternalId.HasValue ? await GetByExternalIdAsync(game.ExternalId) : null;
+			// An IGDB game that was first created from Steam's store data: fill in that row, don't add a second.
+			if (existing == null && game.ExternalId.HasValue && game.SteamAppId is int steamAppId)
+				existing = await GetSteamOnlyBySteamAppIdAsync(steamAppId);
 
 			if (existing == null)
 			{
@@ -167,6 +170,7 @@ namespace SavePoint.DAL.Repositories
 			}
 			else
 			{
+				existing.ExternalId = game.ExternalId ?? existing.ExternalId;
 				existing.Name = game.Name;
 				existing.Summary = game.Summary;
 				existing.CoverUrl = game.CoverUrl;
@@ -307,9 +311,49 @@ namespace SavePoint.DAL.Repositories
 			if (games.Count == 0)
 				return;
 
-			await _context.Games.AddRangeAsync(games);
-			await _context.SaveChangesAsync();
+			// IGDB games that already exist as Steam-only games (created from Steam's store data) update
+			// those rows instead, so lists, reviews and the app id stay on one game.
+			var steamAppIds = games
+				.Where(g => g.ExternalId.HasValue && g.SteamAppId.HasValue)
+				.Select(g => g.SteamAppId!.Value)
+				.ToList();
+			var steamOnly = steamAppIds.Count == 0 ? new HashSet<int>()
+				: (await _context.Games.AsNoTracking()
+					.Where(g => g.ExternalId == null && g.SteamAppId.HasValue && steamAppIds.Contains(g.SteamAppId.Value))
+					.Select(g => g.SteamAppId!.Value)
+					.ToListAsync()).ToHashSet();
+
+			var toAdd = new List<Game>();
+			foreach (var game in games)
+			{
+				if (game.ExternalId.HasValue && game.SteamAppId is int appId && steamOnly.Remove(appId))
+				{
+					await InsertOrUpdateAsync(game);
+					_context.ChangeTracker.Clear();
+				}
+				else
+				{
+					toAdd.Add(game);
+				}
+			}
+
+			if (toAdd.Count > 0)
+			{
+				await _context.Games.AddRangeAsync(toAdd);
+				await _context.SaveChangesAsync();
+			}
 			_context.ChangeTracker.Clear();
+		}
+
+		/// <summary>A game created from Steam's store data (no IGDB id) with this Steam app id, with its links loaded.</summary>
+		private async Task<Game?> GetSteamOnlyBySteamAppIdAsync(int steamAppId)
+		{
+			return await _context.Games
+				.Include(g => g.GameGenres)
+				.Include(g => g.GamePlatforms)
+				.Include(g => g.GameCompanies)
+				.Include(g => g.Popularities)
+				.FirstOrDefaultAsync(g => g.ExternalId == null && g.SteamAppId == steamAppId);
 		}
 
 		public void ClearTracking() => _context.ChangeTracker.Clear();

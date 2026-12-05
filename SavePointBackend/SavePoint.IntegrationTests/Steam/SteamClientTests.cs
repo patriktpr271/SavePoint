@@ -113,3 +113,73 @@ namespace SavePoint.IntegrationTests.Steam
         }
     }
 }
+
+namespace SavePoint.IntegrationTests.Steam
+{
+    public class SteamStoreDetailsTests
+    {
+        private sealed class Handler : HttpMessageHandler
+        {
+            private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+            public Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+                Task.FromResult(_respond(request));
+        }
+
+        private const string Body = """
+            {"620":{"success":true,"data":{"type":"game","name":"Portal 2",
+              "short_description":"The &quot;Perpetual Testing Initiative&quot; <b>expands</b> Portal 2.",
+              "header_image":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/header.jpg",
+              "developers":["Valve"],"publishers":["Valve"],
+              "platforms":{"windows":true,"mac":true,"linux":false},
+              "genres":[{"id":"1","description":"Action"},{"id":"25","description":"Adventure"}],
+              "release_date":{"coming_soon":false,"date":"Apr 18, 2011"}}}}
+            """;
+
+        private static SteamClient Client(HttpStatusCode portraitStatus, string body = Body, HttpStatusCode status = HttpStatusCode.OK) =>
+            new(new HttpClient(new Handler(req => req.Method == HttpMethod.Head
+                ? new HttpResponseMessage(portraitStatus)
+                : new HttpResponseMessage(status) { Content = new StringContent(body) })), new SteamOptions());
+
+        [Fact]
+        public async Task Details_AreReadIntoSavePointFields()
+        {
+            var app = await Client(HttpStatusCode.OK).GetAppDetailsAsync(620);
+
+            app.Should().NotBeNull();
+            app!.Type.Should().Be("game");
+            app.Name.Should().Be("Portal 2");
+            app.ShortDescription.Should().Be("The \"Perpetual Testing Initiative\" expands Portal 2.");
+            app.ReleaseDate.Should().Be(new DateTime(2011, 4, 18, 0, 0, 0, DateTimeKind.Utc));
+            app.Developers.Should().Equal("Valve");
+            app.Genres.Should().Equal("Action", "Adventure");
+            app.Windows.Should().BeTrue();
+            app.Linux.Should().BeFalse();
+            app.CoverUrl.Should().EndWith("/620/library_600x900.jpg");
+        }
+
+        [Fact]
+        public async Task NoPortraitImage_FallsBackToTheHeader()
+        {
+            var app = await Client(HttpStatusCode.NotFound).GetAppDetailsAsync(620);
+
+            app!.CoverUrl.Should().EndWith("/620/header.jpg");
+        }
+
+        [Fact]
+        public async Task RemovedApp_ReturnsNull()
+        {
+            var app = await Client(HttpStatusCode.OK, """{"620":{"success":false}}""").GetAppDetailsAsync(620);
+
+            app.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task RateLimited_Throws()
+        {
+            var act = () => Client(HttpStatusCode.OK, "", HttpStatusCode.TooManyRequests).GetAppDetailsAsync(620);
+
+            await act.Should().ThrowAsync<SavePoint.BusinessLogic.Services.Interfaces.SteamRateLimitedException>();
+        }
+    }
+}
