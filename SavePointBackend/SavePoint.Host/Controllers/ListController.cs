@@ -176,6 +176,19 @@ namespace SavePoint.Host.Controllers
 
 		#endregion
 
+		#region Reporting
+
+		[HttpPost("{id:guid}/report")]
+		[Authorize]
+		public async Task<IActionResult> ReportList(Guid id, [FromBody] ReportListDto dto)
+		{
+			var currentUserId = await GetCurrentUserIdAsync();
+			await _userListService.ReportListAsync(id, dto, currentUserId);
+			return NoContent();
+		}
+
+		#endregion
+
 		#region Default List Shortcuts
 
 		[HttpGet("default/{defaultListType}")]

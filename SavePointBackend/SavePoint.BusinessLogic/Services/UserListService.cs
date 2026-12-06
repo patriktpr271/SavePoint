@@ -1,4 +1,4 @@
-﻿using SavePoint.BusinessLogic.Mappings;
+using SavePoint.BusinessLogic.Mappings;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Exceptions;
@@ -12,15 +12,17 @@ namespace SavePoint.BusinessLogic.Services
 	{
 		private readonly IUserListRepository _userListRepository;
 		private readonly IGameRepository _gameRepository;
+		private readonly IListReportRepository _listReportRepository;
 
 		// Per-user quotas: keep one account from filling the database.
 		public const int MaxListsPerUser = 100;
 		public const int MaxGamesPerList = 2000;
 
-		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository)
+		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository, IListReportRepository listReportRepository)
 		{
 			_userListRepository = userListRepository;
 			_gameRepository = gameRepository;
+			_listReportRepository = listReportRepository;
 		}
 
 		public async Task<UserListDto> GetListByIdAsync(Guid id, string? currentUserId = null)
@@ -40,6 +42,7 @@ namespace SavePoint.BusinessLogic.Services
 			{
 				var userVote = userList.Votes.FirstOrDefault(v => v.UserId == currentUserId);
 				dto.CurrentUserVote = userVote?.IsUpvote;
+				dto.CurrentUserHasReported = await _listReportRepository.ExistsAsync(id, currentUserId);
 			}
 
 			return dto;
@@ -62,6 +65,7 @@ namespace SavePoint.BusinessLogic.Services
 			{
 				var userVote = userList.Votes.FirstOrDefault(v => v.UserId == currentUserId);
 				dto.CurrentUserVote = userVote?.IsUpvote;
+				dto.CurrentUserHasReported = await _listReportRepository.ExistsAsync(id, currentUserId);
 			}
 
 			return dto;
@@ -116,6 +120,35 @@ namespace SavePoint.BusinessLogic.Services
 				PageNumber = result.PageNumber,
 				PageSize = result.PageSize
 			};
+		}
+
+		public async Task ReportListAsync(Guid listId, ReportListDto dto, string reporterUserId)
+		{
+			var userList = await _userListRepository.GetByIdAsync(listId);
+			if (userList == null)
+				throw new NotFoundException("List", listId);
+
+			if (!userList.IsPublic)
+				throw new ForbiddenException("report", "private list");
+
+			if (userList.UserId == reporterUserId)
+				throw new ForbiddenException("You can't report your own list.");
+
+			if (!ListReportReasons.All.Contains(dto.Reason ?? string.Empty))
+				throw new BusinessException("Pick a reason: Offensive, Spam or Other.", "INVALID_REPORT_REASON", System.Net.HttpStatusCode.BadRequest);
+
+			if (await _listReportRepository.ExistsAsync(listId, reporterUserId))
+				throw new ConflictException("You've already reported this list.");
+
+			var note = dto.Note?.Trim();
+			await _listReportRepository.AddAsync(new ListReport
+			{
+				Id = Guid.NewGuid(),
+				UserListId = listId,
+				ReporterUserId = reporterUserId,
+				Reason = dto.Reason!,
+				Note = string.IsNullOrEmpty(note) ? null : note,
+			});
 		}
 
 		public async Task<UserListDto> CreateListAsync(CreateUserListDto dto, string userId)

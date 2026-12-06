@@ -1,4 +1,4 @@
-﻿using SavePoint.Common.Dtos.Lists;
+using SavePoint.Common.Dtos.Lists;
 using SavePoint.Entities.Common;
 
 namespace SavePoint.BusinessLogic.Services.Interfaces
@@ -10,6 +10,7 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null);
 		Task<List<UserListDto>> GetUserListsAsync(string userId, string? currentUserId = null);
 		Task<PagedResult<UserListDto>> GetPublicListsAsync(int pageNumber = 1, int pageSize = 20, string? search = null, string? sortBy = null, string? currentUserId = null);
+		Task ReportListAsync(Guid listId, ReportListDto dto, string reporterUserId);
 		Task<UserListDto> CreateListAsync(CreateUserListDto dto, string userId);
 		Task<UserListDto> UpdateListAsync(Guid id, UpdateUserListDto dto, string userId);
 		Task DeleteListAsync(Guid id, string userId);

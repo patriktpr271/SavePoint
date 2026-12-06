@@ -22,6 +22,9 @@ namespace SavePoint.Common.Dtos.Lists
 		
 		// Current user's vote on this list (null if no vote)
 		public bool? CurrentUserVote { get; set; }
+
+		// Whether the current user has already reported this list
+		public bool CurrentUserHasReported { get; set; }
 		
 		// Include games if requested
 		public List<GameCardDto>? Games { get; set; }

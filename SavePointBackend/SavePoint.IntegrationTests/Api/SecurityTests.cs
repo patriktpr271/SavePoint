@@ -102,6 +102,14 @@ namespace SavePoint.IntegrationTests.Api
 
             response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         }
+
+        [Fact]
+        public async Task ReportList_SignedOut_IsUnauthorized()
+        {
+            var response = await _client.PostAsJsonAsync($"/api/List/{Guid.NewGuid()}/report", new { reason = "Spam" });
+
+            response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        }
     }
 
     public class RateLimitTests : IClassFixture<StrictLimitsFixture>
