@@ -20,6 +20,13 @@ namespace SavePoint.Tests.Services
         }
 
         [Fact]
+        public void IsTitleId_RejectsTrailingNewline()
+        {
+            PsnNames.IsTitleId("CUSA12345").Should().BeTrue();
+            PsnNames.IsTitleId("CUSA12345\n").Should().BeFalse();
+        }
+
+        [Fact]
         public void Normalise_KeepsDifferentGamesApart()
         {
             PsnNames.Normalise("Hades").Should().NotBe(PsnNames.Normalise("Hades II"));

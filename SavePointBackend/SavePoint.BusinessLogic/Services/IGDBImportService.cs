@@ -320,8 +320,7 @@ namespace SavePoint.BusinessLogic.Services
 					$"fields game,uid; where external_game_source = {PLAYSTATION_STORE_SOURCE} & {condition}; sort id asc; limit {PsnStoreQuery.PageSize}; offset {offset};"
 				));
 				return (IReadOnlyList<PsnStoreRow>)rows
-					.Where(r => r?.Game?.Id != null)
-					.Select(r => new PsnStoreRow(r.Game.Id!.Value, r.Uid))
+					.Select(r => new PsnStoreRow(r?.Game?.Id, r?.Uid))
 					.ToList();
 			});
 			if (result.CapHit)

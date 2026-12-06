@@ -19,7 +19,7 @@ namespace SavePoint.Common.Helpers
             return NonAlphanumeric.Replace(s, " ").Trim();
         }
 
-        private static readonly Regex WholeTitleId = new(@"^(CUSA|PPSA|NPUA|NPEA|NPUB|NPEB|PCSA|PCSE)\d{5}$", RegexOptions.Compiled);
+        private static readonly Regex WholeTitleId = new(@"^(CUSA|PPSA|NPUA|NPEA|NPUB|NPEB|PCSA|PCSE)\d{5}\z", RegexOptions.Compiled);
 
         /// <summary>True if the whole string is a well-formed PSN title id.</summary>
         public static bool IsTitleId(string? value) => value != null && WholeTitleId.IsMatch(value);

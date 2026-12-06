@@ -2,7 +2,7 @@ using SavePoint.Common.Helpers;
 namespace SavePoint.BusinessLogic.Services.Psn
 {
     /// <summary>One IGDB external_games row from the PlayStation Store source.</summary>
-    public sealed record PsnStoreRow(long GameId, string? Uid);
+    public sealed record PsnStoreRow(long? GameId, string? Uid);
 
     /// <summary>Paging and query-building for IGDB's PlayStation Store external games.</summary>
     public static class PsnStoreQuery
@@ -25,12 +25,12 @@ namespace SavePoint.BusinessLogic.Services.Psn
             {
                 if (page >= maxPages) { capHit = true; break; }
                 var batch = await fetchPage(page * pageSize);
-                rows += batch.Count;
+                rows += batch.Count; // raw count: rows without a game still make a page "full"
                 foreach (var row in batch)
                 {
-                    if (PsnNames.TitleIdFromStoreId(row.Uid) is not string titleId) continue;
-                    if (!grouped.TryGetValue(row.GameId, out var set))
-                        grouped[row.GameId] = set = new HashSet<string>();
+                    if (row.GameId is not long gameId || PsnNames.TitleIdFromStoreId(row.Uid) is not string titleId) continue;
+                    if (!grouped.TryGetValue(gameId, out var set))
+                        grouped[gameId] = set = new HashSet<string>();
                     set.Add(titleId);
                 }
                 if (batch.Count < pageSize) break;

@@ -28,6 +28,24 @@ namespace SavePoint.Tests.Services
         }
 
         [Fact]
+        public async Task FetchAll_FullPageWithNullGameRow_StillRequestsSecondPage()
+        {
+            var offsets = new List<int>();
+            var result = await PsnStoreQuery.FetchAllAsync(offset =>
+            {
+                offsets.Add(offset);
+                IReadOnlyList<PsnStoreRow> page = offset == 0
+                    ? new[] { new PsnStoreRow(null, "UP9000-CUSA00009_00-X"), Row(1, "CUSA00001") }
+                    : new[] { Row(2, "CUSA00003") };
+                return Task.FromResult(page);
+            }, pageSize: 2);
+
+            offsets.Should().Equal(0, 2);
+            result.Rows.Should().Be(3);
+            result.TitleIds.Keys.Should().BeEquivalentTo(new long[] { 1, 2 });
+        }
+
+        [Fact]
         public async Task FetchAll_ShortFirstPage_StopsAfterOneRequest()
         {
             var calls = 0;

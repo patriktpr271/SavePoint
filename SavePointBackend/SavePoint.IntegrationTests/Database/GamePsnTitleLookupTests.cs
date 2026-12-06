@@ -120,8 +120,8 @@ namespace SavePoint.IntegrationTests.Database
             var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var repo = new GameRepository(context);
 
-            // A second context inserts the same row after the first one's read but before its save: simulate by
-            // inserting through another scope first, then calling with a stale-free repo (retry path is the same).
+            // Another context inserts the (GameId, TitleId) row before the repository runs, so the repository must
+            // see it as already present and add nothing. This does not hit the race at SaveChanges itself.
             using (var other = _factory.Services.CreateScope())
             {
                 var c2 = other.ServiceProvider.GetRequiredService<ApplicationDbContext>();
