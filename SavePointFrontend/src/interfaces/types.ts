@@ -67,6 +67,7 @@ export interface UserListDto {
   upvoteCount: number;
   downvoteCount: number;
   currentUserVote?: boolean | null;
+  currentUserHasReported?: boolean;
   userDisplayName?: string;
   games?: GameCardDto[];
 }

@@ -6,6 +6,7 @@ import { UserListDto, GameCardDto, AddGameToListDto, VoteOnListDto } from '../in
 import GameCard from '../components/GameCard';
 import Modal from '../components/ui/Modal';
 import ListFormModal, { type ListFormValues } from '../components/ListFormModal';
+import ReportListDialog from '../components/ReportListDialog';
 import { coverSrc, handleCoverError, releaseYear } from '../lib/games';
 import { 
   ArrowLeft,
@@ -20,6 +21,7 @@ import {
   Star,
   CheckCircle,
   List as ListIcon,
+  Flag,
 } from 'lucide-react';
 
 const ListDetailPage: React.FC = () => {
@@ -35,6 +37,8 @@ const ListDetailPage: React.FC = () => {
   const [searchResults, setSearchResults] = useState<GameCardDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [editValues, setEditValues] = useState<ListFormValues | null>(null);
+  const [showReport, setShowReport] = useState(false);
+  const [reportNotice, setReportNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -330,6 +334,17 @@ const ListDetailPage: React.FC = () => {
               >
                 <ThumbsDown size={15} aria-hidden="true" /> {list.downvoteCount}
               </button>
+              {list.isPublic && (
+                list.currentUserHasReported ? (
+                  <button type="button" className="btn btn-sm btn-ghost gap-1.5" disabled>
+                    <Flag size={15} aria-hidden="true" /> Reported
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-sm btn-ghost gap-1.5" onClick={() => setShowReport(true)}>
+                    <Flag size={15} aria-hidden="true" /> Report
+                  </button>
+                )
+              )}
             </>
           ) : !isOwner ? (
             <span className="flex items-center gap-3 text-sm text-muted">
@@ -361,6 +376,10 @@ const ListDetailPage: React.FC = () => {
           )}
         </div>
       </header>
+
+      {reportNotice && (
+        <p role="status" className="mt-4 text-sm text-muted">{reportNotice}</p>
+      )}
 
       {/* Games */}
       <section aria-label="Games in this list" className="mt-8">
@@ -476,6 +495,17 @@ const ListDetailPage: React.FC = () => {
           onClose={() => setEditValues(null)}
         />
       )}
+
+      <ReportListDialog
+        listId={list.id}
+        open={showReport}
+        onClose={() => setShowReport(false)}
+        onReported={() => {
+          setShowReport(false);
+          setReportNotice('Thanks, an admin will take a look.');
+          fetchListDetail();
+        }}
+      />
     </div>
   );
 };
