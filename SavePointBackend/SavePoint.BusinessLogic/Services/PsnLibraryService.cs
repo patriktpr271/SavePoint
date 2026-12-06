@@ -93,13 +93,13 @@ namespace SavePoint.BusinessLogic.Services
                     summaryJson = JsonSerializer.Serialize(summary.Value, Json);
             }
 
-            // Linking a different account: the old account's rows must not show up under the new one.
+            // Linking a different account (or linking after none): no earlier rows may show up under the new one.
+            // Link first, as in UnlinkAsync: an import of the old account still running then fails its account check.
             var previous = await _library.GetLinkAsync(userId);
-            if (previous.AccountId != null && previous.AccountId != found.AccountId)
-                await _library.DeleteForUserAsync(userId);
-
             await _library.SetLinkAsync(userId, new PsnUserLink(found.AccountId, found.OnlineId, found.AvatarUrl, null,
                 trophiesVisible, historyVisible, summaryJson));
+            if (previous.AccountId != found.AccountId)
+                await _library.DeleteForUserAsync(userId);
             _jobs.Enqueue<IPsnLibraryService>(s => s.ImportAsync(userId));
             MarkImportRequested(userId);
             return PsnLinkOutcome.Linked;
@@ -238,14 +238,18 @@ namespace SavePoint.BusinessLogic.Services
             var unearned = trophies.Where(t => !t.Earned)
                 .OrderByDescending(t => t.EarnedRate.HasValue)
                 .ThenByDescending(t => t.EarnedRate)
-                .Select(t => t.Hidden ? t with { Name = "Hidden trophy", Description = null } : t);
+                .Select(t => t.Hidden ? t with { Name = "Hidden trophy", Description = null, IconUrl = null } : t);
             return earned.Concat(unearned).ToList();
         }
 
-        /// <summary>Sets GameId on each row: by title id (asking IGDB for unknown ones), then by normalised name.</summary>
+        /// <summary>
+        /// Sets GameId on each row: by title id (asking IGDB for unknown ones), then by normalised name.
+        /// Sony sends ids like PPSA01234_00; the catalogue stores the base id (PPSA01234), so lookups use that.
+        /// </summary>
         private async Task MatchAsync(List<PsnLibraryGame> rows)
         {
-            var titleIds = rows.SelectMany(r => r.Titles).Select(t => t.TitleId).Distinct().ToList();
+            var titleIds = rows.SelectMany(r => r.Titles).Select(t => PsnNames.TitleIdFromStoreId(t.TitleId))
+                .OfType<string>().Distinct().ToList();
             var byTitle = titleIds.Count == 0 ? new Dictionary<string, Guid>() : await _games.GetIdsByPsnTitleIdsAsync(titleIds);
 
             var unknown = titleIds.Where(id => !byTitle.ContainsKey(id)).ToList();
@@ -270,7 +274,11 @@ namespace SavePoint.BusinessLogic.Services
             {
                 foreach (var title in row.Titles)
                 {
-                    if (byTitle.TryGetValue(title.TitleId, out var id)) { row.GameId = id; break; }
+                    if (PsnNames.TitleIdFromStoreId(title.TitleId) is { } baseId && byTitle.TryGetValue(baseId, out var id))
+                    {
+                        row.GameId = id;
+                        break;
+                    }
                 }
             }
 

@@ -45,6 +45,38 @@ namespace SavePoint.IntegrationTests.Database
 
             written.Should().BeFalse();
             (await repo.GetForUserAsync(userId)).Should().BeEmpty();
+            (await repo.GetLinkAsync(userId)).LastImportAt.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task Replace_StillLinked_StampsTheUserRow()
+        {
+            var userId = await CreateUserAsync();
+
+            using var scope = _factory.Services.CreateScope();
+            var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var written = await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("A", "NPWR1", "CUSA10") });
+
+            written.Should().BeTrue();
+            (await repo.GetLinkAsync(userId)).LastImportAt.Should().NotBeNull();
+        }
+
+        [Fact]
+        public async Task Replace_TwoIncomingRowsClaimingOneExistingRow_KeepsBoth()
+        {
+            var userId = await CreateUserAsync();
+            using var scope = _factory.Services.CreateScope();
+            var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+
+            await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("Both", null, "CUSA1", "CUSA2") });
+            var first = Row("One", null, "CUSA1");
+            var second = Row("Two", null, "CUSA2");
+            second.Titles.First().PlaytimeMinutes = 77;
+            await repo.ReplaceForUserAsync(userId, "acc", new[] { first, second });
+
+            var rows = await repo.GetForUserAsync(userId);
+            rows.Select(r => r.Name).Should().BeEquivalentTo(new[] { "One", "Two" });
+            rows.Single(r => r.Name == "Two").Titles.Should().ContainSingle().Which.PlaytimeMinutes.Should().Be(77);
         }
 
         [Fact]

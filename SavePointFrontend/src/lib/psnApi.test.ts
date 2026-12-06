@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PsnLibraryCard, PsnStatus, availableSorts, cardDetail, sortPsnCards } from './psnApi';
+import { PsnLibraryCard, PsnStatus, availableSorts, cardDetail, recentlyPlayed, sortPsnCards } from './psnApi';
 
 const card = (over: Partial<PsnLibraryCard>): PsnLibraryCard => ({
   gameId: null,
@@ -88,5 +88,20 @@ describe('sortPsnCards recent', () => {
       card({ name: 'Mid', lastPlayedAt: '2024-09-01T00:00:00Z' }),
     ];
     expect(sortPsnCards(cards, 'recent').map((c) => c.name)).toEqual(['New', 'Mid', 'Old', 'None']);
+  });
+});
+
+describe('recentlyPlayed', () => {
+  it('keeps PS4/PS5 cards and cards with playtime, newest first, up to the limit', () => {
+    const cards = [
+      card({ name: 'Vita trophies', platforms: ['PSVITA'], lastPlayedAt: '2026-05-01T00:00:00Z' }),
+      card({ name: 'PS3 trophies', platforms: ['PS3'], lastPlayedAt: '2026-04-01T00:00:00Z' }),
+      card({ name: 'PS5 old', platforms: ['PS5'], lastPlayedAt: '2026-01-01T00:00:00Z' }),
+      card({ name: 'PS4 new', platforms: ['PS4'], lastPlayedAt: '2026-03-01T00:00:00Z', playtimeMinutes: 60 }),
+      card({ name: 'Never played', platforms: ['PS5'] }),
+      card({ name: 'PS5 older', platforms: ['PS5'], lastPlayedAt: '2025-01-01T00:00:00Z' }),
+    ];
+
+    expect(recentlyPlayed(cards, 2).map((c) => c.name)).toEqual(['PS4 new', 'PS5 old']);
   });
 });

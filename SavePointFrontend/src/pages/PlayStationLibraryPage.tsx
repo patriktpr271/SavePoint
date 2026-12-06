@@ -14,6 +14,7 @@ import {
   availableSorts,
   cardDetail,
   platformLabel,
+  recentlyPlayed,
   sortPsnCards,
 } from '../lib/psnApi';
 
@@ -65,7 +66,9 @@ const PsnCard: React.FC<{ card: PsnLibraryCard }> = ({ card }) => {
   );
 };
 
-const cardKey = (card: PsnLibraryCard) => card.gameId ?? `${card.name}|${card.platforms.join(',')}`;
+/** Unmatched cards have no id and may share name and platforms, so their key includes the list position. */
+const cardKey = (card: PsnLibraryCard, index: number) =>
+  card.gameId ?? `${card.name}|${card.platforms.join(',')}|${index}`;
 
 const ConnectPlayStation: React.FC<{
   importAvailable: boolean;
@@ -234,7 +237,7 @@ const PlayStationLibraryPage: React.FC = () => {
   const recent = useMemo(
     () =>
       status?.historyVisible
-        ? sortPsnCards(games.filter((c) => c.lastPlayedAt), 'recent').slice(0, RECENT_LIMIT)
+        ? recentlyPlayed(games, RECENT_LIMIT)
         : [],
     [games, status?.historyVisible],
   );
@@ -353,8 +356,8 @@ const PlayStationLibraryPage: React.FC = () => {
         <section aria-labelledby="psn-recent" className="mt-10">
           <h2 id="psn-recent" className="mb-5 text-xl font-bold sm:text-2xl">Recently played</h2>
           <ul className={GRID}>
-            {recent.map((card) => (
-              <li key={cardKey(card)}>
+            {recent.map((card, i) => (
+              <li key={cardKey(card, i)}>
                 <PsnCard card={card} />
               </li>
             ))}
@@ -378,8 +381,8 @@ const PlayStationLibraryPage: React.FC = () => {
             </label>
           </div>
           <ul className={GRID}>
-            {sorted.map((card) => (
-              <li key={cardKey(card)}>
+            {sorted.map((card, i) => (
+              <li key={cardKey(card, i)}>
                 <PsnCard card={card} />
               </li>
             ))}

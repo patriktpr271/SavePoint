@@ -25,8 +25,13 @@ namespace SavePoint.DAL.Repositories
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
+            var now = DateTime.UtcNow;
+
             // Unlinked or relinked to another account since the import read from Sony: write nothing.
-            if (!await _context.Users.AnyAsync(u => u.Id == userId && u.PsnAccountId == accountId))
+            // An UPDATE (not a read) so the user row stays locked until commit: Set/ClearLink wait for this import.
+            var stillLinked = await _context.Users.Where(u => u.Id == userId && u.PsnAccountId == accountId)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.PsnLastImportAt, now));
+            if (stillLinked != 1)
                 return false;
 
             var existing = await _context.PsnLibraryGames
@@ -41,7 +46,6 @@ namespace SavePoint.DAL.Repositories
                 foreach (var title in row.Titles)
                     byTitle.TryAdd(title.TitleId, row);
 
-            var now = DateTime.UtcNow;
             var kept = new HashSet<Guid>();
             var seenTitles = new HashSet<string>();
             var newTitles = new List<(PsnLibraryGame Row, PsnLibraryTitle Title)>();
@@ -54,9 +58,9 @@ namespace SavePoint.DAL.Repositories
                 if (target == null)
                     target = incoming.Titles.Select(t => byTitle.GetValueOrDefault(t.TitleId)).FirstOrDefault(e => e != null);
 
-                // The same existing row can only be claimed once per import.
+                // The same existing row can only be claimed once per import; a second claimant becomes a new row.
                 if (target != null && !kept.Add(target.Id))
-                    continue;
+                    target = null;
 
                 if (target == null)
                 {

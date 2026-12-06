@@ -73,6 +73,28 @@ namespace SavePoint.Tests.Services
         }
 
         [Fact]
+        public async Task Link_WithNoPreviousAccount_ClearsLeftoverRows()
+        {
+            SetupLookup(PsnStatus.Ok, PsnStatus.Ok);
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(((string?)null, (DateTime?)null));
+
+            await _service.LinkAsync("u1", "some_user");
+
+            _library.Verify(r => r.DeleteForUserAsync("u1"), Times.Once);
+        }
+
+        [Fact]
+        public async Task Link_SameAccountAgain_KeepsRows()
+        {
+            SetupLookup(PsnStatus.Ok, PsnStatus.Ok);
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+
+            await _service.LinkAsync("u1", "some_user");
+
+            _library.Verify(r => r.DeleteForUserAsync(It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
         public async Task Link_BothPrivate_IsPrivate_AndStoresNothing()
         {
             SetupLookup(PsnStatus.Private, PsnStatus.Private);
@@ -138,9 +160,10 @@ namespace SavePoint.Tests.Services
             _client.Setup(c => c.GetTrophyTitlesAsync("acc1", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Ok<IReadOnlyList<PsnTrophyTitle>>(new[] { TrophyTitle("NPWR1_00", "Alpha"), TrophyTitle("NPWR2_00", "Beta Game™") }));
             _client.Setup(c => c.GetPlayedTitlesAsync("acc1", It.IsAny<CancellationToken>()))
-                .ReturnsAsync(Ok<IReadOnlyList<PsnPlayedTitle>>(new[] { Played("CUSA00001", "Alpha"), Played("CUSA00003", "Gamma") }));
+                .ReturnsAsync(Ok<IReadOnlyList<PsnPlayedTitle>>(new[] { Played("CUSA00001_00", "Alpha"), Played("CUSA00003_00", "Gamma") }));
             _client.Setup(c => c.GetTrophyListIdsAsync("acc1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(Ok<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["CUSA00001"] = "NPWR1_00" }));
+                .ReturnsAsync(Ok<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["CUSA00001_00"] = "NPWR1_00" }));
+            // The catalogue stores base ids (no _00 suffix).
             _games.Setup(g => g.GetIdsByPsnTitleIdsAsync(It.IsAny<IEnumerable<string>>()))
                 .ReturnsAsync(new Dictionary<string, Guid> { ["CUSA00001"] = byId });
             _games.Setup(g => g.GetPlayStationIdsByNormalisedNameAsync(It.IsAny<IEnumerable<string>>()))
@@ -153,9 +176,35 @@ namespace SavePoint.Tests.Services
             _replaced.Single(r => r.Name == "Alpha").GameId.Should().Be(byId);
             _replaced.Single(r => r.Name == "Beta Game™").GameId.Should().Be(byName);
             _replaced.Single(r => r.Name == "Gamma").GameId.Should().BeNull();
+            _replaced.Single(r => r.Name == "Alpha").Titles.Single().TitleId.Should().Be("CUSA00001_00");
             _igdb.Verify(i => i.LinkPsnTitleIdsAsync(It.Is<IReadOnlyCollection<string>>(ids => ids.Single() == "CUSA00003")), Times.Once);
             _games.Verify(g => g.GetPlayStationIdsByNormalisedNameAsync(It.IsAny<IEnumerable<string>>()), Times.Once);
             _library.Verify(r => r.SetImportResultAsync("u1", "acc1", It.IsAny<DateTime>(), true, true, It.IsAny<string?>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Import_SuffixedTitleIdLinkedByIgdb_IsMatched()
+        {
+            var linked = Guid.NewGuid();
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+            _client.Setup(c => c.GetTrophySummaryAsync("acc1", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok(new PsnTrophySummary(1, 1, 1, Zero)));
+            _client.Setup(c => c.GetTrophyTitlesAsync("acc1", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok<IReadOnlyList<PsnTrophyTitle>>(new List<PsnTrophyTitle>()));
+            _client.Setup(c => c.GetPlayedTitlesAsync("acc1", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok<IReadOnlyList<PsnPlayedTitle>>(new[] { Played("PPSA01234_00", "Delta") }));
+            _client.Setup(c => c.GetTrophyListIdsAsync("acc1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
+            _games.SetupSequence(g => g.GetIdsByPsnTitleIdsAsync(It.IsAny<IEnumerable<string>>()))
+                .ReturnsAsync(new Dictionary<string, Guid>())
+                .ReturnsAsync(new Dictionary<string, Guid> { ["PPSA01234"] = linked });
+            _igdb.Setup(i => i.LinkPsnTitleIdsAsync(It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync(1);
+
+            await _service.ImportAsync("u1");
+
+            _igdb.Verify(i => i.LinkPsnTitleIdsAsync(It.Is<IReadOnlyCollection<string>>(ids => ids.Single() == "PPSA01234")), Times.Once);
+            _replaced!.Single().GameId.Should().Be(linked);
+            _replaced!.Single().Titles.Single().TitleId.Should().Be("PPSA01234_00");
         }
 
         [Fact]
@@ -270,7 +319,7 @@ namespace SavePoint.Tests.Services
         // ---- Game trophies ----
 
         private static PsnTrophy Trophy(int id, string name, bool earned, DateTime? at = null, double? rate = null, bool hidden = false) =>
-            new(id, name, "desc " + name, null, "bronze", hidden, earned, at, rate);
+            new(id, name, "desc " + name, "https://icon/" + id, "bronze", hidden, earned, at, rate);
 
         private void SetupGameRows(params (string np, string platform)[] lists)
         {
@@ -326,7 +375,9 @@ namespace SavePoint.Tests.Services
             var masked = trophies.Single(t => t.Id == 3);
             masked.Name.Should().Be("Hidden trophy");
             masked.Description.Should().BeNull();
+            masked.IconUrl.Should().BeNull();
             trophies.Single(t => t.Id == 5).Name.Should().Be("SecretEarned");
+            trophies.Single(t => t.Id == 5).IconUrl.Should().NotBeNull();
             result.Lists.Single().Progress.Should().Be(50);
         }
 

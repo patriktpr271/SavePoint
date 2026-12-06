@@ -61,11 +61,52 @@ namespace SavePoint.IntegrationTests.Psn
         private static bool IsAuth(HttpRequestMessage r) => r.RequestUri!.Host == "ca.account.sony.com";
 
         private static (PsnClient Client, FakeHandler Handler, CapturingLogger Log) Create(
-            Func<HttpRequestMessage, HttpResponseMessage> api, string npsso = FakeNpsso)
+            Func<HttpRequestMessage, HttpResponseMessage> api, string npsso = FakeNpsso, TimeSpan? delay = null)
         {
             var handler = new FakeHandler(r => IsAuth(r) ? Auth(r) : api(r));
             var log = new CapturingLogger();
-            return (new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = npsso }, log, new PsnTokenStore()), handler, log);
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = npsso }, log, new PsnTokenStore())
+            {
+                DelayBetweenRequests = delay ?? TimeSpan.Zero,
+            };
+            return (client, handler, log);
+        }
+
+        private static HttpResponseMessage TrophyListIdsAnswer(HttpRequestMessage r)
+        {
+            var ids = Uri.UnescapeDataString(r.RequestUri!.Query).Split("npTitleIds=")[1].Split('&')[0].Split(',');
+            var titles = string.Join(",", ids.Select(i => $$"""{"npTitleId":"{{i}}","trophyTitles":[{"npServiceName":"trophy","npCommunicationId":"NPWR_{{i}}","trophyTitleName":"x"}]}"""));
+            return Json($$"""{"titles":[{{titles}}]}""");
+        }
+
+        [Fact]
+        public async Task TrophyListIds_WaitsBetweenBatches()
+        {
+            var (client, _, _) = Create(TrophyListIdsAnswer, delay: TimeSpan.FromMilliseconds(200));
+            var ids = Enumerable.Range(1, 7).Select(i => $"CUSA0000{i}_00").ToList();
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await client.GetTrophyListIdsAsync("123", ids);
+            watch.Stop();
+
+            result.Status.Should().Be(PsnStatus.Ok);
+            watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(190));
+        }
+
+        [Fact]
+        public async Task PagedList_WaitsBetweenPages()
+        {
+            var (client, handler, _) = Create(r => r.RequestUri!.Query.Contains("offset=1")
+                ? Json("""{"titles":[{"titleId":"CUSA00002_00","name":"B","category":"ps4_game"}]}""")
+                : Json("""{"titles":[{"titleId":"CUSA00001_00","name":"A","category":"ps4_game"}],"nextOffset":1}"""),
+                delay: TimeSpan.FromMilliseconds(200));
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var result = await client.GetPlayedTitlesAsync("123");
+            watch.Stop();
+
+            result.Value.Should().HaveCount(2);
+            watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(190));
         }
 
         [Fact]
@@ -268,7 +309,7 @@ namespace SavePoint.IntegrationTests.Psn
         {
             var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") });
             var log = new CapturingLogger();
-            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore()) { DelayBetweenRequests = TimeSpan.Zero };
 
             var result = await client.GetTrophyTitlesAsync("123");
 
@@ -328,7 +369,7 @@ namespace SavePoint.IntegrationTests.Psn
                     : Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
             });
             var log = new CapturingLogger();
-            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore()) { DelayBetweenRequests = TimeSpan.Zero };
 
             var result = await client.GetTrophySummaryAsync("123");
 
@@ -363,7 +404,7 @@ namespace SavePoint.IntegrationTests.Psn
                     : Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
             });
             var log = new CapturingLogger();
-            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore()) { DelayBetweenRequests = TimeSpan.Zero };
 
             var result = await client.GetTrophySummaryAsync("123");
 
@@ -420,7 +461,7 @@ namespace SavePoint.IntegrationTests.Psn
                 }
                 return Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
             });
-            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, new CapturingLogger(), new PsnTokenStore());
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, new CapturingLogger(), new PsnTokenStore()) { DelayBetweenRequests = TimeSpan.Zero };
 
             for (var i = 0; i < 3; i++)
                 (await client.GetTrophySummaryAsync("123")).Status.Should().Be(PsnStatus.Ok);

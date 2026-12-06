@@ -36,6 +36,25 @@ namespace SavePoint.Tests.Services
         }
 
         [Fact]
+        public void Merge_OversizedIds_AreSkipped_AndOddValuesClamped()
+        {
+            var tooLongList = Trophy(new string('N', 33), "PS4", "Long list");
+            var oddService = Trophy("NPWR2", "PS4", "Odd service") with { NpServiceName = "trophy-xyz" };
+            var oddPlatform = Trophy("NPWR3", "PS9-SOMETHING", "Odd platform");
+
+            var act = () => PsnLibraryMerger.Merge("u1",
+                new[] { tooLongList, oddService, oddPlatform },
+                new[] { Played("CUSA00001_00_TOO_LONG", "PS4", 5, "Long title"), Played("CUSA2", "ps4_videoservice_web_app", 5, "App") },
+                NoLists);
+
+            var rows = act.Should().NotThrow().Subject;
+            rows.Select(r => r.Name).Should().BeEquivalentTo(new[] { "Odd platform", "App" });
+            rows.Single(r => r.Name == "Odd platform").Platform.Should().BeEmpty();
+            rows.Single(r => r.Name == "App").Platform.Should().BeEmpty();
+            rows.Should().OnlyContain(r => r.Platform.Length <= 8);
+        }
+
+        [Fact]
         public void Merge_Ps3ListWithoutTitle_AndPlayedTitleWithoutList_AreBothRows()
         {
             var rows = PsnLibraryMerger.Merge("u1",

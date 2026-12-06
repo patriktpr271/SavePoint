@@ -36,6 +36,9 @@ namespace SavePoint.Tests.Services
         [InlineData("UP9000-CUSA00552_00-THELASTOFUS00000", "CUSA00552")]
         [InlineData("EP9000-PPSA01234_00-SOMETHINGPS500000", "PPSA01234")]
         [InlineData("UP9000-NOTHINGHERE_00-THELASTOFUS00000", null)]
+        [InlineData("PPSA01234_00", "PPSA01234")]
+        [InlineData("CUSA00552_00", "CUSA00552")]
+        [InlineData("CUSA00552", "CUSA00552")]
         [InlineData("", null)]
         public void TitleIdFromStoreId_ExtractsTitleId(string uid, string? expected)
         {

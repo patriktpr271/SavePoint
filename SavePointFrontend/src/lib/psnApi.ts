@@ -98,6 +98,18 @@ export const sortPsnCards = (cards: PsnLibraryCard[], sort: PsnSort): PsnLibrary
   }
 };
 
+/**
+ * The "Recently played" row: PS4/PS5 play history only. Last-played dates of PS3/Vita cards come from trophy
+ * updates, so a card counts only with playtime or a PS4/PS5 platform.
+ */
+export const recentlyPlayed = (cards: PsnLibraryCard[], limit: number): PsnLibraryCard[] =>
+  sortPsnCards(
+    cards.filter(
+      (c) => c.lastPlayedAt && (c.playtimeMinutes != null || c.platforms.some((p) => p === 'PS4' || p === 'PS5')),
+    ),
+    'recent',
+  ).slice(0, limit);
+
 /** Sorts that mean something for this account: no trophy sort when trophies are hidden, no playtime sort without history. */
 export const availableSorts = (status: Pick<PsnStatus, 'trophiesVisible' | 'historyVisible'>): PsnSort[] =>
   (['recent', 'playtime', 'trophies', 'name'] as PsnSort[]).filter(

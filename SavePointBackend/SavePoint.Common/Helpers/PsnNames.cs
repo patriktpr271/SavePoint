@@ -24,7 +24,7 @@ namespace SavePoint.Common.Helpers
         /// <summary>True if the whole string is a well-formed PSN title id.</summary>
         public static bool IsTitleId(string? value) => value != null && WholeTitleId.IsMatch(value);
 
-        /// <summary>The title id (e.g. CUSA00552) inside a PlayStation Store id like UP9000-CUSA00552_00-THELASTOFUS00000.</summary>
+        /// <summary>The base title id (e.g. CUSA00552) inside a PlayStation Store id like UP9000-CUSA00552_00-THELASTOFUS00000, or a played-title id like CUSA00552_00.</summary>
         public static string? TitleIdFromStoreId(string? storeUid)
         {
             if (string.IsNullOrEmpty(storeUid)) return null;

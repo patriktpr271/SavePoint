@@ -49,6 +49,9 @@ namespace SavePoint.Host.Services.Psn
         private const int TitleIdBatch = 5;
         private static readonly TimeSpan TokenMargin = TimeSpan.FromSeconds(60);
 
+        /// <summary>Pause between consecutive Sony calls of one listing (title-id batches, pages). Tests set it to zero.</summary>
+        public TimeSpan DelayBetweenRequests { get; set; } = TimeSpan.FromMilliseconds(300);
+
         private readonly HttpClient _http;
         private readonly PsnOptions _options;
         private readonly ILogger<PsnClient> _logger;
@@ -147,8 +150,11 @@ namespace SavePoint.Host.Services.Psn
             if (!Available) return new(PsnStatus.Unavailable, null);
 
             var map = new Dictionary<string, string>();
+            var firstBatch = true;
             foreach (var batch in titleIds.Distinct().Chunk(TitleIdBatch))
             {
+                if (!firstBatch) await PauseAsync(ct);
+                firstBatch = false;
                 // psn-api src/trophy/user/getUserTrophiesForSpecificTitle.ts (max 5 ids per call)
                 var url = $"{TrophyBase}/v1/users/{Uri.EscapeDataString(accountId)}/titles/trophyTitles?npTitleIds={Uri.EscapeDataString(string.Join(",", batch))}";
                 var result = await GetAsync(url, root =>
@@ -226,6 +232,9 @@ namespace SavePoint.Host.Services.Psn
 
         private sealed record Raw(JsonElement Json);
 
+        private Task PauseAsync(CancellationToken ct) =>
+            DelayBetweenRequests > TimeSpan.Zero ? Task.Delay(DelayBetweenRequests, ct) : Task.CompletedTask;
+
         /// <summary>Items the mapper returns null for (e.g. missing id) are skipped.</summary>
         private async Task<PsnResult<IReadOnlyList<T>>> GetPagedAsync<T>(
             Func<int, string> urlForOffset, string arrayName, Func<JsonElement, T?> map, CancellationToken ct) where T : class
@@ -249,6 +258,7 @@ namespace SavePoint.Host.Services.Psn
                 all.AddRange(page.Value.items);
                 if (page.Value.next is not int nextOffset || nextOffset <= offset || page.Value.items.Count == 0) break;
                 offset = nextOffset;
+                if (all.Count < MaxTitles) await PauseAsync(ct);
             }
             if (all.Count > MaxTitles) all.RemoveRange(MaxTitles, all.Count - MaxTitles);
             return new(PsnStatus.Ok, all);
