@@ -1,4 +1,5 @@
 import { GameCardDto } from '../interfaces/types';
+import { formatHours } from './format';
 
 export interface SteamStatus {
   linked: boolean;
@@ -65,12 +66,7 @@ export const LINK_OUTCOMES: Record<string, { ok: boolean; text: string }> = {
 /** Server times come without a zone but are UTC. */
 export const parseUtc = (iso: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
 
-/** "45 min", "6.5 h", "87 h". */
-export const formatHours = (minutes: number): string => {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = minutes / 60;
-  return `${hours < 10 ? hours.toFixed(1).replace(/\.0$/, '') : Math.round(hours).toLocaleString()} h`;
-};
+export { formatHours };
 
 export const formatPlaytime = (minutes: number): string =>
   minutes <= 0 ? 'Not played yet' : `${formatHours(minutes)} played`;

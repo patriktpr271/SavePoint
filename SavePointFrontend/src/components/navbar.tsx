@@ -75,7 +75,11 @@ export default function Navbar() {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const { user, logout, loading, isAdmin } = useAuth();
   // Library tabs are open to everyone; signed-out visitors get a sign-in prompt on the page.
-  const visibleLinks = [...navLinks, { to: '/steam', label: 'Steam library' }];
+  const visibleLinks = [
+    ...navLinks,
+    { to: '/steam', label: 'Steam library' },
+    { to: '/playstation', label: 'PlayStation' },
+  ];
   const userMenuRef = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
 

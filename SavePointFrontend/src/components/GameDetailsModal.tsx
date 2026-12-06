@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { requestSignIn } from '../lib/signInPrompt';
 import PlayOnSteamButton from './PlayOnSteamButton';
 import SteamStatsSection from './SteamStatsSection';
+import PsnTrophiesSection from './PsnTrophiesSection';
 
 interface GameDetailsModalProps {
   game: GameCardDto;
@@ -282,6 +283,7 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
         )}
 
         {nameKnown && user && <SteamStatsSection key={`steam-${game.id}`} gameId={game.id} />}
+        {nameKnown && user && <PsnTrophiesSection key={`psn-${game.id}`} gameId={game.id} />}
 
         {nameKnown && (
           <div className="mt-10 border-t border-base-300 pt-8">
