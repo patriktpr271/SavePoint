@@ -54,12 +54,12 @@ namespace SavePoint.Host.Services.Psn
         private readonly ILogger<PsnClient> _logger;
         private readonly PsnTokenStore _tokens;
 
-        public PsnClient(HttpClient http, PsnOptions options, ILogger<PsnClient> logger, PsnTokenStore? tokens = null)
+        public PsnClient(HttpClient http, PsnOptions options, ILogger<PsnClient> logger, PsnTokenStore tokens)
         {
             _http = http;
             _options = options;
             _logger = logger;
-            _tokens = tokens ?? new PsnTokenStore();
+            _tokens = tokens;
         }
 
         public bool Available => _options.ImportAvailable;
@@ -70,7 +70,12 @@ namespace SavePoint.Host.Services.Psn
         {
             // psn-api src/user/getProfileFromUserName.ts (legacy profile2 endpoint)
             var url = $"{LegacyUserBase}/{Uri.EscapeDataString(onlineId)}/profile2?fields=npId,onlineId,accountId,avatarUrls";
-            return GetAsync(url, root =>
+            return FindProfileCoreAsync(url, ct);
+        }
+
+        private async Task<PsnResult<PsnProfile>> FindProfileCoreAsync(string url, CancellationToken ct)
+        {
+            var result = await GetAsync<PsnProfile?>(url, root =>
             {
                 var p = root.GetProperty("profile");
                 string? avatar = null;
@@ -84,8 +89,13 @@ namespace SavePoint.Host.Services.Psn
                         if (Str(a, "size") == "xl") { avatar = u; break; }
                     }
                 }
-                return new PsnProfile(Str(p, "accountId")!, Str(p, "onlineId")!, avatar);
+                var accountId = Str(p, "accountId");
+                var onlineId = Str(p, "onlineId");
+                return accountId == null || onlineId == null ? null : new PsnProfile(accountId, onlineId, avatar);
             }, ct);
+            // A profile without ids is not a usable answer.
+            if (result.Status == PsnStatus.Ok && result.Value == null) return new(PsnStatus.Unavailable, null);
+            return new(result.Status, result.Value);
         }
 
         public Task<PsnResult<PsnTrophySummary>> GetTrophySummaryAsync(string accountId, CancellationToken ct = default)
@@ -102,8 +112,8 @@ namespace SavePoint.Host.Services.Psn
             return GetPagedAsync(
                 offset => $"{TrophyBase}/v1/users/{Uri.EscapeDataString(accountId)}/trophyTitles?limit=800&offset={offset}",
                 "trophyTitles",
-                t => new PsnTrophyTitle(
-                    Str(t, "npCommunicationId")!,
+                t => Str(t, "npCommunicationId") is not { } npId ? null : new PsnTrophyTitle(
+                    npId,
                     Str(t, "npServiceName") ?? "trophy",
                     Str(t, "trophyTitleName") ?? string.Empty,
                     Str(t, "trophyTitleIconUrl"),
@@ -121,8 +131,8 @@ namespace SavePoint.Host.Services.Psn
             return GetPagedAsync(
                 offset => $"{GamesBase}/{Uri.EscapeDataString(accountId)}/titles?categories={Uri.EscapeDataString(PlayedCategories)}&limit=200&offset={offset}",
                 "titles",
-                t => new PsnPlayedTitle(
-                    Str(t, "titleId")!,
+                t => Str(t, "titleId") is not { } titleId ? null : new PsnPlayedTitle(
+                    titleId,
                     Str(t, "name") ?? string.Empty,
                     Str(t, "imageUrl"),
                     PlatformOf(Str(t, "category")),
@@ -176,21 +186,22 @@ namespace SavePoint.Host.Services.Psn
             // psn-api src/trophy/title/getTitleTrophies.ts (definitions)
             var defs = await GetPagedAsync(
                 o => $"{TrophyBase}/v1/npCommunicationIds/{id}/trophyGroups/all/trophies?npServiceName={service}&limit=800&offset={o}",
-                "trophies", t => t.Clone(), ct);
+                "trophies", t => new Raw(t.Clone()), ct);
             if (defs.Status != PsnStatus.Ok) return new(defs.Status, null);
 
             // psn-api src/trophy/user/getUserTrophiesEarnedForTitle.ts (earned state)
             var earned = await GetPagedAsync(
                 o => $"{TrophyBase}/v1/users/{Uri.EscapeDataString(accountId)}/npCommunicationIds/{id}/trophyGroups/all/trophies?npServiceName={service}&limit=800&offset={o}",
-                "trophies", t => t.Clone(), ct);
+                "trophies", t => new Raw(t.Clone()), ct);
             if (earned.Status != PsnStatus.Ok) return new(earned.Status, null);
 
             var state = new Dictionary<int, JsonElement>();
-            foreach (var e in earned.Value!) state[Int(e, "trophyId")] = e;
+            foreach (var e in earned.Value!) state[Int(e.Json, "trophyId")] = e.Json;
 
             var list = new List<PsnTrophy>();
-            foreach (var d in defs.Value!)
+            foreach (var def in defs.Value!)
             {
+                var d = def.Json;
                 var trophyId = Int(d, "trophyId");
                 var has = state.TryGetValue(trophyId, out var e);
                 var isEarned = has && e.TryGetProperty("earned", out var ev) && ev.ValueKind == JsonValueKind.True;
@@ -213,8 +224,11 @@ namespace SavePoint.Host.Services.Psn
 
         // ---- Requests ---------------------------------------------------------------------------------------
 
+        private sealed record Raw(JsonElement Json);
+
+        /// <summary>Items the mapper returns null for (e.g. missing id) are skipped.</summary>
         private async Task<PsnResult<IReadOnlyList<T>>> GetPagedAsync<T>(
-            Func<int, string> urlForOffset, string arrayName, Func<JsonElement, T> map, CancellationToken ct)
+            Func<int, string> urlForOffset, string arrayName, Func<JsonElement, T?> map, CancellationToken ct) where T : class
         {
             if (!Available) return new(PsnStatus.Unavailable, null);
 
@@ -226,7 +240,7 @@ namespace SavePoint.Host.Services.Psn
                 {
                     var items = new List<T>();
                     if (root.TryGetProperty(arrayName, out var arr) && arr.ValueKind == JsonValueKind.Array)
-                        foreach (var item in arr.EnumerateArray()) items.Add(map(item));
+                        foreach (var item in arr.EnumerateArray()) { if (map(item) is { } m) items.Add(m); }
                     int? next = root.TryGetProperty("nextOffset", out var n) && n.ValueKind == JsonValueKind.Number ? n.GetInt32() : null;
                     return (items, next);
                 }, ct);
@@ -317,7 +331,7 @@ namespace SavePoint.Host.Services.Psn
                         ["grant_type"] = "refresh_token",
                         ["token_format"] = "jwt",
                         ["scope"] = Scope,
-                    }, ct);
+                    }, false, ct);
                     if (refreshed.Status == PsnStatus.Ok) return (PsnStatus.Ok, _tokens.AccessToken);
                     if (refreshed.Status == PsnStatus.RateLimited) return (PsnStatus.RateLimited, null);
                 }
@@ -335,7 +349,7 @@ namespace SavePoint.Host.Services.Psn
                     ["redirect_uri"] = RedirectUri,
                     ["grant_type"] = "authorization_code",
                     ["token_format"] = "jwt",
-                }, ct);
+                }, true, ct);
                 return tokens.Status == PsnStatus.Ok ? (PsnStatus.Ok, _tokens.AccessToken) : (tokens.Status, null);
             }
             finally { _tokens.Gate.Release(); }
@@ -381,7 +395,7 @@ namespace SavePoint.Host.Services.Psn
         }
 
         /// <summary>Posts to the token endpoint and stores the answer. Never returns or logs the tokens.</summary>
-        private async Task<PsnResult<bool>> RequestTokenAsync(Dictionary<string, string> form, CancellationToken ct)
+        private async Task<PsnResult<bool>> RequestTokenAsync(Dictionary<string, string> form, bool logRejected, CancellationToken ct)
         {
             try
             {
@@ -395,7 +409,8 @@ namespace SavePoint.Host.Services.Psn
                 if (response.StatusCode == HttpStatusCode.TooManyRequests) return new(PsnStatus.RateLimited, false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest)
+                    // Only a rejected NPSSO exchange means the NPSSO needs renewing; a refused refresh grant just falls back to it.
+                    if (logRejected && response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest)
                         LogRejected();
                     return new(PsnStatus.Unavailable, false);
                 }
@@ -409,7 +424,9 @@ namespace SavePoint.Host.Services.Psn
                 _tokens.AccessToken = access;
                 _tokens.AccessExpiresAt = now.AddSeconds(Int(root, "expires_in", 3600));
                 _tokens.RefreshToken = Str(root, "refresh_token") ?? _tokens.RefreshToken;
-                _tokens.RefreshExpiresAt = now.AddSeconds(Int(root, "refresh_token_expires_in", 0));
+                // Keep the previous expiry when Sony omits it (e.g. on a refresh answer).
+                if (root.TryGetProperty("refresh_token_expires_in", out _))
+                    _tokens.RefreshExpiresAt = now.AddSeconds(Int(root, "refresh_token_expires_in", 0));
                 return new(PsnStatus.Ok, true);
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException

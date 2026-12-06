@@ -17,11 +17,14 @@ namespace SavePoint.IntegrationTests.Psn
         {
             private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
             public List<HttpRequestMessage> Requests { get; } = new();
+            /// <summary>Request bodies, captured when sent (the content is disposed afterwards).</summary>
+            public List<string> Bodies { get; } = new();
             public FakeHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) => _respond = respond;
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
                 Requests.Add(request);
+                Bodies.Add(request.Content == null ? "" : request.Content.ReadAsStringAsync(ct).GetAwaiter().GetResult());
                 return Task.FromResult(_respond(request));
             }
 
@@ -62,7 +65,7 @@ namespace SavePoint.IntegrationTests.Psn
         {
             var handler = new FakeHandler(r => IsAuth(r) ? Auth(r) : api(r));
             var log = new CapturingLogger();
-            return (new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = npsso }, log), handler, log);
+            return (new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = npsso }, log, new PsnTokenStore()), handler, log);
         }
 
         [Fact]
@@ -264,7 +267,7 @@ namespace SavePoint.IntegrationTests.Psn
         {
             var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{}") });
             var log = new CapturingLogger();
-            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log);
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
 
             var result = await client.GetTrophyTitlesAsync("123");
 
@@ -272,6 +275,103 @@ namespace SavePoint.IntegrationTests.Psn
             log.Text.ToString().Should().Contain("renew PSN_NPSSO");
             log.Text.ToString().Should().NotContain(FakeNpsso);
             log.Text.ToString().Should().NotContain("v3.fakecode");
+        }
+
+        [Fact]
+        public async Task FindProfile_WithoutAccountId_IsUnavailable()
+        {
+            var (client, _, _) = Create(_ => Json("""{"profile":{"onlineId":"Hakoom","avatarUrls":[]}}"""));
+
+            var result = await client.FindProfileAsync("hakoom");
+
+            result.Status.Should().Be(PsnStatus.Unavailable);
+            result.Value.Should().BeNull();
+        }
+
+        [Fact]
+        public async Task TrophyTitles_ItemWithoutId_IsSkipped()
+        {
+            const string counts = """{"bronze":1,"silver":0,"gold":0,"platinum":0}""";
+            var (client, _, _) = Create(_ => Json($$"""
+                {"trophyTitles":[
+                  {"npServiceName":"trophy","trophyTitleName":"No id","trophyTitlePlatform":"PS4","progress":0,"definedTrophies":{{counts}},"earnedTrophies":{{counts}}},
+                  {"npServiceName":"trophy","npCommunicationId":"NPWR1_00","trophyTitleName":"Has id","trophyTitlePlatform":"PS4","progress":0,"definedTrophies":{{counts}},"earnedTrophies":{{counts}}}
+                ],"totalItemCount":2}
+                """));
+
+            var result = await client.GetTrophyTitlesAsync("123");
+
+            result.Status.Should().Be(PsnStatus.Ok);
+            result.Value!.Select(t => t.Name).Should().Equal("Has id");
+        }
+
+        private static HttpResponseMessage CountedToken(int n) =>
+            Json($$"""{"access_token":"access-{{n}}","expires_in":3600,"refresh_token":"refresh-{{n}}","refresh_token_expires_in":5184000}""");
+
+        [Fact]
+        public async Task Api401_RefreshesWithRefreshToken_AndRetries()
+        {
+            var tokens = 0;
+            var apiCalls = 0;
+            var handler = new FakeHandler(r =>
+            {
+                if (r.RequestUri!.AbsoluteUri.Contains("/oauth/authorize"))
+                {
+                    var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                    resp.Headers.TryAddWithoutValidation("Location", "com.scee.psxandroid.scecompcall://redirect/?code=v3.fakecode");
+                    return resp;
+                }
+                if (r.RequestUri.AbsoluteUri.Contains("/oauth/token")) return CountedToken(++tokens);
+                return ++apiCalls == 1
+                    ? Json("{}", HttpStatusCode.Unauthorized)
+                    : Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
+            });
+            var log = new CapturingLogger();
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
+
+            var result = await client.GetTrophySummaryAsync("123");
+
+            result.Status.Should().Be(PsnStatus.Ok);
+            handler.Count("/oauth/authorize").Should().Be(1);
+            handler.Count("/oauth/token").Should().Be(2);
+            handler.Bodies.Should().Contain(b => b.Contains("grant_type=refresh_token") && b.Contains("refresh_token=refresh-1"));
+            handler.Requests.Last().Headers.Authorization!.Parameter.Should().Be("access-2");
+            log.Text.ToString().Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task RefreshRejected_FallsBackToNpsso_WithoutRenewWarning()
+        {
+            var tokens = 0;
+            var apiCalls = 0;
+            var handler = new FakeHandler(r =>
+            {
+                if (r.RequestUri!.AbsoluteUri.Contains("/oauth/authorize"))
+                {
+                    var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                    resp.Headers.TryAddWithoutValidation("Location", "com.scee.psxandroid.scecompcall://redirect/?code=v3.fakecode");
+                    return resp;
+                }
+                if (r.RequestUri.AbsoluteUri.Contains("/oauth/token"))
+                {
+                    // The refresh grant is the only token request whose body we can't see here, so tell them apart by call order:
+                    // 1st = code exchange, 2nd = refresh (rejected), 3rd = code exchange again.
+                    return ++tokens == 2 ? Json("{}", HttpStatusCode.BadRequest) : CountedToken(tokens);
+                }
+                return ++apiCalls == 1
+                    ? Json("{}", HttpStatusCode.Unauthorized)
+                    : Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
+            });
+            var log = new CapturingLogger();
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, log, new PsnTokenStore());
+
+            var result = await client.GetTrophySummaryAsync("123");
+
+            result.Status.Should().Be(PsnStatus.Ok);
+            handler.Count("/oauth/authorize").Should().Be(2);
+            handler.Bodies.Should().Contain(b => b.Contains("grant_type=refresh_token"));
+            handler.Requests.Last().Headers.Authorization!.Parameter.Should().Be("access-3");
+            log.Text.ToString().Should().NotContain("renew PSN_NPSSO");
         }
     }
 }
