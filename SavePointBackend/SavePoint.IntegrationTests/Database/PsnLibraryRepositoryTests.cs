@@ -207,5 +207,30 @@ namespace SavePoint.IntegrationTests.Database
             await act.Should().NotThrowAsync();
             (await context.Users.CountAsync(u => u.PsnAccountId == accountId)).Should().Be(2);
         }
+
+        [Fact]
+        public async Task SetGameIds_OnlyFillsThisUsersUnmatchedRows()
+        {
+            var userId = await CreateUserAsync();
+            Guid gameId;
+            using (var setup = _factory.Services.CreateScope())
+            {
+                var context = setup.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var game = new Game { Name = "Matched later " + Guid.NewGuid().ToString("N")[..6] };
+                context.Games.Add(game);
+                await context.SaveChangesAsync();
+                gameId = game.Id;
+            }
+
+            using var scope = _factory.Services.CreateScope();
+            var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("A", "NPWR1", "CUSA10") });
+            var rowId = (await repo.GetForUserAsync(userId)).Single().Id;
+
+            (await repo.SetGameIdsAsync("someone-else", new Dictionary<Guid, Guid> { [rowId] = gameId })).Should().Be(0);
+            (await repo.SetGameIdsAsync(userId, new Dictionary<Guid, Guid> { [rowId] = gameId })).Should().Be(1);
+
+            (await repo.GetForUserAsync(userId)).Single().GameId.Should().Be(gameId);
+        }
     }
 }

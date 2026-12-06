@@ -11,6 +11,19 @@ namespace SavePoint.DAL.Repositories
 
         public PsnLibraryRepository(ApplicationDbContext context) => _context = context;
 
+        public async Task<int> SetGameIdsAsync(string userId, IReadOnlyDictionary<Guid, Guid> gameIdByRowId)
+        {
+            var updated = 0;
+            foreach (var (rowId, gameId) in gameIdByRowId)
+            {
+                // Only rows still unmatched: a newer import may have replaced or matched them meanwhile.
+                updated += await _context.PsnLibraryGames
+                    .Where(p => p.Id == rowId && p.UserId == userId && p.GameId == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(p => p.GameId, gameId));
+            }
+            return updated;
+        }
+
         public async Task<List<PsnLibraryGame>> GetForUserAsync(string userId)
         {
             return await _context.PsnLibraryGames

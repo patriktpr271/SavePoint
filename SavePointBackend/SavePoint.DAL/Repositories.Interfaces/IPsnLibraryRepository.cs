@@ -36,6 +36,9 @@ namespace SavePoint.DAL.Repositories.Interfaces
         Task ClearLinkAsync(string userId);
 
         /// <summary>Stores an import's outcome, only while the user is still linked to this account. False when it no longer is.</summary>
+        /// <summary>Points still-unmatched rows of this user at catalogue games (row id → game id).</summary>
+        Task<int> SetGameIdsAsync(string userId, IReadOnlyDictionary<Guid, Guid> gameIdByRowId);
+
         Task<bool> SetImportResultAsync(string userId, string accountId, DateTime importedAt, bool trophiesVisible, bool historyVisible, string? trophySummaryJson);
     }
 }

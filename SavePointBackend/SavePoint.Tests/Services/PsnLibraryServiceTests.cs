@@ -405,5 +405,67 @@ namespace SavePoint.Tests.Services
             result.InLibrary.Should().BeFalse();
             result.Lists.Should().BeEmpty();
         }
+
+        private static PsnLibraryGame StoredRow(string name, params string[] titleIds) => new()
+        {
+            Id = Guid.NewGuid(), UserId = "u1", Name = name, Platform = "PS5",
+            Titles = titleIds.Select(t => new PsnLibraryTitle { TitleId = t }).ToList(),
+        };
+
+        [Fact]
+        public async Task Import_WithUnmatchedRows_QueuesMissingGamesJob()
+        {
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+            SetupLookup(PsnStatus.Ok, PsnStatus.Ok);
+            _client.Setup(c => c.GetPlayedTitlesAsync("acc1", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok<IReadOnlyList<PsnPlayedTitle>>(new[] { Played("PPSA01234_00", "Unknown") }));
+            _client.Setup(c => c.GetTrophyListIdsAsync("acc1", It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Ok<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
+
+            await _service.ImportAsync("u1");
+
+            _jobs.Verify(j => j.Create(It.Is<Job>(job => job.Method.Name == nameof(IPsnLibraryService.ImportMissingGamesAsync)), It.IsAny<IState>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task MissingGames_ByTitleIdThenByName_MatchesRows()
+        {
+            var byTitle = StoredRow("Alpha", "PPSA00001_00");
+            var byName = StoredRow("Overcooked! All You Can Eat", "PPSA00002_00");
+            var nowhere = StoredRow("Obscure");
+            var alphaGame = Guid.NewGuid();
+            var overcookedGame = Guid.NewGuid();
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+            _library.Setup(r => r.GetForUserAsync("u1")).ReturnsAsync(new List<PsnLibraryGame> { byTitle, byName, nowhere });
+            _igdb.Setup(i => i.ImportGamesByPsnTitleIdsAsync(It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync(1);
+            _igdb.Setup(i => i.ImportPsnGamesByNamesAsync(It.IsAny<IReadOnlyCollection<string>>())).ReturnsAsync(1);
+            _games.Setup(g => g.GetIdsByPsnTitleIdsAsync(It.IsAny<IEnumerable<string>>()))
+                .ReturnsAsync(new Dictionary<string, Guid> { ["PPSA00001"] = alphaGame });
+            _games.SetupSequence(g => g.GetPlayStationIdsByNormalisedNameAsync(It.IsAny<IEnumerable<string>>()))
+                .ReturnsAsync(new Dictionary<string, Guid>())
+                .ReturnsAsync(new Dictionary<string, Guid> { ["overcooked all you can eat"] = overcookedGame });
+            IReadOnlyDictionary<Guid, Guid>? saved = null;
+            _library.Setup(r => r.SetGameIdsAsync("u1", It.IsAny<IReadOnlyDictionary<Guid, Guid>>()))
+                .Callback((string _, IReadOnlyDictionary<Guid, Guid> m) => saved = m).ReturnsAsync(2);
+
+            await _service.ImportMissingGamesAsync("u1");
+
+            _igdb.Verify(i => i.ImportGamesByPsnTitleIdsAsync(It.Is<IReadOnlyCollection<string>>(ids =>
+                ids.Count == 2 && ids.Contains("PPSA00001") && ids.Contains("PPSA00002"))), Times.Once);
+            _igdb.Verify(i => i.ImportPsnGamesByNamesAsync(It.Is<IReadOnlyCollection<string>>(n =>
+                n.Count == 2 && n.Contains("Overcooked! All You Can Eat") && n.Contains("Obscure"))), Times.Once);
+            saved.Should().BeEquivalentTo(new Dictionary<Guid, Guid> { [byTitle.Id] = alphaGame, [byName.Id] = overcookedGame });
+        }
+
+        [Fact]
+        public async Task MissingGames_AfterUnlink_DoesNothing()
+        {
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(((string?)null, (DateTime?)null));
+
+            await _service.ImportMissingGamesAsync("u1");
+
+            _library.Verify(r => r.GetForUserAsync(It.IsAny<string>()), Times.Never);
+            _igdb.VerifyNoOtherCalls();
+        }
     }
 }

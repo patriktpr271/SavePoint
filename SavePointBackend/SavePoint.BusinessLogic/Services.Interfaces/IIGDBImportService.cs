@@ -64,5 +64,17 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// Used by the PlayStation library import for games the backfill hasn't reached. Returns title ids added.
 		/// </summary>
 		Task<int> LinkPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds);
+
+		/// <summary>
+		/// Imports the IGDB games behind these PSN title ids that aren't in the database yet (no mainstream
+		/// filter: someone owns them), and stores the title ids on known and new games. Returns games added.
+		/// </summary>
+		Task<int> ImportGamesByPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds);
+
+		/// <summary>
+		/// For PSN titles IGDB has no store row for: searches IGDB's PlayStation games by each name and imports
+		/// the one whose normalised name matches exactly (skipped when none or several do). Returns games added.
+		/// </summary>
+		Task<int> ImportPsnGamesByNamesAsync(IReadOnlyCollection<string> names);
 	}
 }

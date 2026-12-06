@@ -24,6 +24,9 @@ namespace SavePoint.BusinessLogic.Services
         private readonly IPsnLibraryRepository _library;
         private readonly IGameRepository _games;
         private readonly IIGDBImportService _igdb;
+        /// <summary>Most unmatched rows one missing-games job looks up.</summary>
+        public const int MaxMissingPerJob = 2000;
+
         private readonly IBackgroundJobClient _jobs;
         private readonly IMemoryCache _cache;
         private readonly ILogger<PsnLibraryService> _logger;
@@ -166,6 +169,71 @@ namespace SavePoint.BusinessLogic.Services
             await _library.SetImportResultAsync(userId, accountId, DateTime.UtcNow, trophiesVisible, historyVisible, summaryJson);
             _logger.LogInformation("PlayStation import for {UserId}: {Rows} rows, {Matched} matched to the catalogue",
                 userId, rows.Count, rows.Count(r => r.GameId != null));
+
+            // The rest may be on IGDB outside the catalogue: fetch those in the background.
+            if (rows.Any(r => r.GameId == null))
+                _jobs.Enqueue<IPsnLibraryService>(s => s.ImportMissingGamesAsync(userId));
+        }
+
+        public async Task ImportMissingGamesAsync(string userId)
+        {
+            // Unlinked since the import queued this: nothing to add to.
+            if ((await _library.GetLinkAsync(userId)).AccountId == null)
+                return;
+            var rows = (await _library.GetForUserAsync(userId)).Where(r => r.GameId == null).Take(MaxMissingPerJob).ToList();
+            if (rows.Count == 0)
+                return;
+
+            var titleIds = rows.SelectMany(r => r.Titles).Select(t => PsnNames.TitleIdFromStoreId(t.TitleId))
+                .OfType<string>().Distinct().ToList();
+            var byTitleId = titleIds.Count == 0 ? 0 : await _igdb.ImportGamesByPsnTitleIdsAsync(titleIds);
+            var found = await MatchFromCatalogueAsync(rows);
+
+            // IGDB has no store row for many titles (PS5 ones especially): try an exact name among PlayStation games.
+            var names = rows.Where(r => !found.ContainsKey(r.Id)).Select(r => r.Name).ToList();
+            var byName = names.Count == 0 ? 0 : await _igdb.ImportPsnGamesByNamesAsync(names);
+            if (names.Count > 0)
+            {
+                foreach (var (rowId, gameId) in await MatchFromCatalogueAsync(rows.Where(r => !found.ContainsKey(r.Id)).ToList()))
+                    found[rowId] = gameId;
+            }
+
+            var updated = found.Count == 0 ? 0 : await _library.SetGameIdsAsync(userId, found);
+            _logger.LogInformation(
+                "PlayStation games job for {UserId}: {Rows} unmatched rows, {ByTitleId} games added by title id, {ByName} by name, {Updated} rows matched",
+                userId, rows.Count, byTitleId, byName, updated);
+        }
+
+        /// <summary>Row id → catalogue game id, by stored title id first, then by unique PlayStation game name.</summary>
+        private async Task<Dictionary<Guid, Guid>> MatchFromCatalogueAsync(List<PsnLibraryGame> rows)
+        {
+            var result = new Dictionary<Guid, Guid>();
+            var titleIds = rows.SelectMany(r => r.Titles).Select(t => PsnNames.TitleIdFromStoreId(t.TitleId))
+                .OfType<string>().Distinct().ToList();
+            var byTitle = titleIds.Count == 0 ? new Dictionary<string, Guid>() : await _games.GetIdsByPsnTitleIdsAsync(titleIds);
+            foreach (var row in rows)
+            {
+                foreach (var title in row.Titles)
+                {
+                    if (PsnNames.TitleIdFromStoreId(title.TitleId) is { } baseId && byTitle.TryGetValue(baseId, out var id))
+                    {
+                        result[row.Id] = id;
+                        break;
+                    }
+                }
+            }
+
+            var names = rows.Where(r => !result.ContainsKey(r.Id)).Select(r => PsnNames.Normalise(r.Name))
+                .Where(n => n.Length > 0).Distinct().ToList();
+            if (names.Count == 0)
+                return result;
+            var byName = await _games.GetPlayStationIdsByNormalisedNameAsync(names);
+            foreach (var row in rows.Where(r => !result.ContainsKey(r.Id)))
+            {
+                if (byName.TryGetValue(PsnNames.Normalise(row.Name), out var id))
+                    result[row.Id] = id;
+            }
+            return result;
         }
 
         public async Task<List<PsnLibraryCardDto>> GetLibraryAsync(string userId)

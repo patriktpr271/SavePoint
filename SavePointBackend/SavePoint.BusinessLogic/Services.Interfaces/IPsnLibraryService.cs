@@ -36,6 +36,15 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
         [DisplayName("Import PlayStation library for a user")]
         Task ImportAsync(string userId);
 
+        /// <summary>
+        /// Background job after an import: brings the player's games that aren't in the catalogue in from IGDB
+        /// (by title id, then by exact name among PlayStation games) and points their rows at them.
+        /// </summary>
+        [Queue("import")]
+        [AutomaticRetry(Attempts = 1)]
+        [DisplayName("Import a user's missing PlayStation games")]
+        Task ImportMissingGamesAsync(string userId);
+
         Task<List<PsnLibraryCardDto>> GetLibraryAsync(string userId);
 
         /// <summary>The trophy lists of one game, read live from PSN (cached for 10 minutes).</summary>

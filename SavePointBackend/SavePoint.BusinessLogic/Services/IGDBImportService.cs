@@ -40,6 +40,9 @@ namespace SavePoint.BusinessLogic.Services
 		/// </summary>
 		private const int PLAYSTATION_STORE_SOURCE = 36;
 
+		/// <summary>At most this many IGDB name searches per PlayStation job (one request each).</summary>
+		private const int MAX_PSN_NAME_SEARCHES = 300;
+
 		/// <summary>Genres, platforms and companies keyed by IGDB id, for linking imported games to them.</summary>
 		private sealed record ReferenceData(
 			IReadOnlyDictionary<long, Guid> GenreIds,
@@ -388,10 +391,22 @@ namespace SavePoint.BusinessLogic.Services
 				await _gameRepository.SetSteamAppIdsByExternalIdAsync(known);
 
 			var missing = found.Keys.Where(id => !existing.Contains(id)).ToList();
+			var added = await ImportOwnedIgdbGamesAsync(missing, (entity, externalId) => entity.SteamAppId = found[externalId]);
+
+			Console.WriteLine($"Steam games import: {found.Count} found on IGDB, {added} new games added");
+			return added;
+		}
+
+		/// <summary>
+		/// Imports these IGDB games (none of them in the database yet). Someone owns them, so they come in without
+		/// the mainstream filter the catalogue sync uses. <paramref name="decorate"/> can stamp store ids on each.
+		/// Returns games added.
+		/// </summary>
+		private async Task<int> ImportOwnedIgdbGamesAsync(IReadOnlyCollection<long> missing, Action<Game, long>? decorate = null)
+		{
 			if (missing.Count == 0)
 				return 0;
 
-			// Someone owns these, so they come in without the mainstream filter the catalogue sync uses.
 			var referenceData = await LoadReferenceDataAsync();
 			_gameRepository.ClearTracking();
 
@@ -411,8 +426,7 @@ namespace SavePoint.BusinessLogic.Services
 					try
 					{
 						var entity = CreateGameEntity(game, referenceData);
-						// The app id the owner has, which is what their library is matched by.
-						entity.SteamAppId = found[externalId];
+						decorate?.Invoke(entity, externalId);
 						newGames.Add(entity);
 					}
 					catch (Exception ex)
@@ -426,8 +440,52 @@ namespace SavePoint.BusinessLogic.Services
 				await ImportPopularityForGamesBatch(saved.Select(g => g.ExternalId!.Value).ToList());
 				_gameRepository.ClearTracking();
 			}
+			return added;
+		}
 
-			Console.WriteLine($"Steam games import: {found.Count} found on IGDB, {added} new games added");
+		public async Task<int> ImportGamesByPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds)
+		{
+			var found = new Dictionary<long, IReadOnlyCollection<string>>();
+			foreach (var chunk in titleIds.Where(PsnNames.IsTitleId).Distinct().Chunk(100))
+			{
+				var condition = PsnStoreQuery.UidCondition(chunk);
+				if (condition == null) continue;
+				var (rows, _) = await QueryPsnExternalGamesAsync(condition);
+				foreach (var (gameId, ids) in rows)
+					found[gameId] = found.TryGetValue(gameId, out var have) ? have.Union(ids).ToList() : ids;
+			}
+			if (found.Count == 0)
+				return 0;
+
+			var existing = await _gameRepository.GetExistingExternalIdsAsync(found.Keys);
+			var added = await ImportOwnedIgdbGamesAsync(found.Keys.Where(id => !existing.Contains(id)).ToList());
+			// Title ids go on known and new games alike: that is what the library is matched by.
+			await _gameRepository.AddPsnTitleIdsByExternalIdAsync(found);
+
+			Console.WriteLine($"PSN games import: {found.Count} found on IGDB by title id, {added} new games added");
+			return added;
+		}
+
+		public async Task<int> ImportPsnGamesByNamesAsync(IReadOnlyCollection<string> names)
+		{
+			var found = new HashSet<long>();
+			foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(MAX_PSN_NAME_SEARCHES))
+			{
+				var escaped = name.Replace("\\", " ").Replace("\"", " ");
+				var candidates = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
+					IGDBClient.Endpoints.Games,
+					$"search \"{escaped}\"; fields id,name; where platforms = ({PsnNameMatch.IgdbPlatformIds}); limit 20;"
+				));
+				if (PsnNameMatch.Pick(name, candidates.Where(c => c?.Id != null).Select(c => (c.Id!.Value, c.Name ?? string.Empty))) is long id)
+					found.Add(id);
+				await Task.Delay(300);
+			}
+			if (found.Count == 0)
+				return 0;
+
+			var existing = await _gameRepository.GetExistingExternalIdsAsync(found);
+			var added = await ImportOwnedIgdbGamesAsync(found.Where(id => !existing.Contains(id)).ToList());
+			Console.WriteLine($"PSN games import: {found.Count} found on IGDB by name, {added} new games added");
 			return added;
 		}
 
