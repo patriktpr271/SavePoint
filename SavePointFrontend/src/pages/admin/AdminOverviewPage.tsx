@@ -49,12 +49,13 @@ const AdminOverviewPage: React.FC = () => {
     { label: 'Suspended', value: overview.suspendedCount, to: '/admin/users?filter=suspended' },
     { label: 'Games', value: overview.gameCount },
     { label: 'Reviews', value: overview.reviewCount },
-    { label: 'Custom lists', value: overview.listCount },
+    { label: 'Custom lists', value: overview.listCount, to: '/admin/lists?tab=all' },
+    { label: 'Reported lists', value: overview.openReportCount, to: '/admin/lists' },
   ];
 
   return (
     <div className="flex flex-col gap-12">
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3 lg:grid-cols-7">
         {figures.map((f) => (
           <div key={f.label} className="border-l-2 border-base-300 pl-4">
             <dt className="text-sm text-muted">{f.label}</dt>

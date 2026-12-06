@@ -38,6 +38,8 @@ export interface AdminOverview {
   gameCount: number;
   reviewCount: number;
   listCount: number;
+  /** Lists with at least one open report. */
+  openReportCount: number;
   recentImports: AdminImportRun[];
 }
 
@@ -45,7 +47,7 @@ export interface AdminAuditEntry {
   id: number;
   createdAt: string;
   actorUserName: string;
-  action: 'GrantAdmin' | 'RevokeAdmin' | 'Suspend' | 'Restore' | 'Delete' | string;
+  action: 'GrantAdmin' | 'RevokeAdmin' | 'Suspend' | 'Restore' | 'Delete' | 'DeleteList' | 'DismissListReports' | string;
   targetUserName: string | null;
   details: string | null;
 }
@@ -59,6 +61,47 @@ export interface AdminAuditPage {
 }
 
 export type UserFilter = 'all' | 'admins' | 'suspended';
+
+export interface AdminList {
+  id: string;
+  name: string;
+  description: string;
+  ownerId: string;
+  ownerUserName: string;
+  isPublic: boolean;
+  /** A built-in list (Want to play / Finished). */
+  isDefault: boolean;
+  gameCount: number;
+  openReportCount: number;
+  openReportsByReason: Record<string, number>;
+  latestReportAt: string | null;
+}
+
+export interface AdminListPage {
+  items: AdminList[];
+  totalCount: number;
+  pageNumber: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface AdminListReport {
+  id: string;
+  reason: string;
+  note: string | null;
+  reporterUserName: string;
+  createdAt: string;
+}
+
+export type ListVisibility = 'all' | 'public' | 'private';
+
+/** "offensive ×3 · spam ×1", most reported reason first. */
+export function reasonSummary(byReason: Record<string, number>): string {
+  return Object.entries(byReason)
+    .sort(([, a], [, b]) => b - a)
+    .map(([reason, count]) => `${reason.toLowerCase()} ×${count}`)
+    .join(' · ');
+}
 
 /** The Hangfire dashboard is served by the backend, next to the API. */
 export const hangfireUrl = apiUrl('/hangfire');
@@ -116,4 +159,26 @@ export const adminApi = {
 
   remove: (id: string) =>
     request<void>(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  reportedLists: (page: number, pageSize = 25) =>
+    request<AdminListPage>(`/api/admin/lists/reported?page=${page}&pageSize=${pageSize}`),
+
+  lists: (params: { search: string; visibility: ListVisibility; page: number; pageSize?: number }) => {
+    const query = new URLSearchParams({
+      search: params.search,
+      visibility: params.visibility,
+      page: String(params.page),
+      pageSize: String(params.pageSize ?? 25),
+    });
+    return request<AdminListPage>(`/api/admin/lists?${query}`);
+  },
+
+  listReports: (id: string) =>
+    request<AdminListReport[]>(`/api/admin/lists/${encodeURIComponent(id)}/reports`),
+
+  deleteList: (id: string) =>
+    request<void>(`/api/admin/lists/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  dismissListReports: (id: string) =>
+    request<void>(`/api/admin/lists/${encodeURIComponent(id)}/dismiss-reports`, { method: 'POST' }),
 };

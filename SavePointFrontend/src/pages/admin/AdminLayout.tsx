@@ -1,8 +1,14 @@
-import React from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
-import { hangfireUrl } from '../../lib/adminApi';
+import { adminApi, hangfireUrl } from '../../lib/adminApi';
+
+/** What the admin tabs get from the layout through <Outlet context>. */
+export interface AdminOutletContext {
+  /** Re-reads the open report count shown on the Lists tab. */
+  refreshReportCount: () => void;
+}
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `-mb-px border-b-2 px-1 pb-3 text-[15px] font-medium transition-colors ${
@@ -12,6 +18,17 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
 /** Shell for /admin: checks the role, then shows the tab row and the active tab. */
 const AdminLayout: React.FC = () => {
   const { user, isAdmin, loading } = useAuth();
+  const { pathname } = useLocation();
+  const [openReports, setOpenReports] = useState(0);
+
+  const refreshReportCount = useCallback(() => {
+    adminApi.overview().then((o) => setOpenReports(o.openReportCount), () => {});
+  }, []);
+
+  // Re-read on every tab change so the badge follows what other admins did meanwhile.
+  useEffect(() => {
+    if (user && isAdmin) refreshReportCount();
+  }, [user, isAdmin, pathname, refreshReportCount]);
 
   if (loading) {
     return (
@@ -65,6 +82,15 @@ const AdminLayout: React.FC = () => {
           <NavLink to="/admin/users" className={tabClass}>
             Users
           </NavLink>
+          <NavLink to="/admin/lists" className={tabClass}>
+            Lists
+            {openReports > 0 && (
+              <span className="badge badge-sm badge-error ml-1.5 align-middle tabular-nums">
+                {openReports}
+                <span className="sr-only"> open {openReports === 1 ? 'report' : 'reports'}</span>
+              </span>
+            )}
+          </NavLink>
           <NavLink to="/admin/audit" className={tabClass}>
             Audit log
           </NavLink>
@@ -82,7 +108,7 @@ const AdminLayout: React.FC = () => {
       </div>
 
       <div className="pt-8">
-        <Outlet />
+        <Outlet context={{ refreshReportCount } satisfies AdminOutletContext} />
       </div>
     </div>
   );

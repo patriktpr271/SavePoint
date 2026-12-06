@@ -9,6 +9,7 @@ import AdminLayout from './pages/admin/AdminLayout';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminAuditPage from './pages/admin/AdminAuditPage';
+import AdminListsPage from './pages/admin/AdminListsPage';
 import ConfirmEmailPage from './pages/account/ConfirmEmailPage';
 import ResetPasswordPage from './pages/account/ResetPasswordPage';
 import Navbar from './components/navbar';
@@ -57,6 +58,7 @@ function App() {
                     <Route path="/admin" element={<AdminLayout />}>
                       <Route index element={<AdminOverviewPage />} />
                       <Route path="users" element={<AdminUsersPage />} />
+                      <Route path="lists" element={<AdminListsPage />} />
                       <Route path="audit" element={<AdminAuditPage />} />
                     </Route>
                     <Route path="/confirm-email" element={<ConfirmEmailPage />} />

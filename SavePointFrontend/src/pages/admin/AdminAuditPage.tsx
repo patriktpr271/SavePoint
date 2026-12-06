@@ -25,6 +25,10 @@ const describe = (entry: AdminAuditEntry) => {
       return `restored ${target}`;
     case 'Delete':
       return `deleted the account ${target}`;
+    case 'DeleteList':
+      return `deleted a list by ${target}`;
+    case 'DismissListReports':
+      return `dismissed the reports on a list by ${target}`;
     default:
       return `${entry.action} ${target}`;
   }
