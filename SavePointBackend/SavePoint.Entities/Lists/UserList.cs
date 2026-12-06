@@ -55,5 +55,6 @@ namespace SavePoint.Entities.Lists
 		// Navigation properties
 		public ICollection<UserListItem> UserListItems { get; set; } = new List<UserListItem>();
 		public ICollection<UserListVote> Votes { get; set; } = new List<UserListVote>();
+		public ICollection<ListReport> Reports { get; set; } = new List<ListReport>();
 	}
 }

@@ -546,6 +546,49 @@ namespace SavePoint.DAL.Migrations
                     b.ToTable("ImportStatistics");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Lists.ListReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ReporterUserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("UserListId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReporterUserId");
+
+                    b.HasIndex("ResolvedAt", "UserListId");
+
+                    b.HasIndex("UserListId", "ReporterUserId")
+                        .IsUnique();
+
+                    b.ToTable("ListReports");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Lists.UserList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1131,6 +1174,25 @@ namespace SavePoint.DAL.Migrations
                     b.Navigation("Game");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Lists.ListReport", b =>
+                {
+                    b.HasOne("SavePoint.Entities.Users.ApplicationUser", "Reporter")
+                        .WithMany()
+                        .HasForeignKey("ReporterUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("SavePoint.Entities.Lists.UserList", "UserList")
+                        .WithMany("Reports")
+                        .HasForeignKey("UserListId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Reporter");
+
+                    b.Navigation("UserList");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Lists.UserList", b =>
                 {
                     b.HasOne("SavePoint.Entities.Users.ApplicationUser", "User")
@@ -1292,6 +1354,8 @@ namespace SavePoint.DAL.Migrations
 
             modelBuilder.Entity("SavePoint.Entities.Lists.UserList", b =>
                 {
+                    b.Navigation("Reports");
+
                     b.Navigation("UserListItems");
 
                     b.Navigation("Votes");

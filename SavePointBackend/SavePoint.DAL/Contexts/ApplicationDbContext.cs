@@ -39,6 +39,7 @@ namespace SavePoint.DAL.Contexts
         public DbSet<UserList> UserLists { get; set; }
         public DbSet<UserListItem> UserListItems { get; set; }
         public DbSet<UserListVote> UserListVotes { get; set; }
+        public DbSet<ListReport> ListReports { get; set; }
 
         // Job Management
         public DbSet<ImportJobRun> ImportJobRuns { get; set; }
@@ -258,6 +259,25 @@ namespace SavePoint.DAL.Contexts
                     .WithMany(u => u.UserListVotes)
                     .HasForeignKey(ulv => ulv.UserId)
                     .OnDelete(DeleteBehavior.NoAction); // Prevent cascading delete conflicts
+            });
+
+            // ========= List Report =========
+            modelBuilder.Entity<ListReport>(entity =>
+            {
+                entity.HasKey(r => r.Id);
+                entity.HasIndex(r => new { r.UserListId, r.ReporterUserId }).IsUnique();
+                entity.HasIndex(r => new { r.ResolvedAt, r.UserListId });
+
+                entity.HasOne(r => r.UserList)
+                    .WithMany(ul => ul.Reports)
+                    .HasForeignKey(r => r.UserListId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // Like votes: no cascade from the user, so a user delete must remove their reports first.
+                entity.HasOne(r => r.Reporter)
+                    .WithMany()
+                    .HasForeignKey(r => r.ReporterUserId)
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
 			// ========= Popularity =========
