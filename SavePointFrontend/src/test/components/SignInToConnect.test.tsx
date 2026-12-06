@@ -15,6 +15,6 @@ describe('SignInToConnect', () => {
     const spy = vi.spyOn(window, 'dispatchEvent');
     render(<SignInToConnect platform="Steam" />);
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(spy.mock.calls.some(([e]) => e.type === 'savepoint:open-login')).toBe(true);
+    expect(spy.mock.calls.some(([e]) => e.type === 'savepoint:open-sign-in')).toBe(true);
   });
 });

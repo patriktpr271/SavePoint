@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GameCardDto, PagedResult } from '../interfaces/types';
 
-const GRID = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
+export const GRID = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
 /** Real popular covers, blurred, behind a centred panel. Uses a public endpoint, so it works signed out. */
 const BlurredCoversBackdrop: React.FC<{ children: React.ReactNode }> = ({ children }) => {

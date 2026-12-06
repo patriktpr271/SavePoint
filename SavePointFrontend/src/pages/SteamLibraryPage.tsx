@@ -2,10 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import GameCard from '../components/GameCard';
-import BlurredCoversBackdrop from '../components/BlurredCoversBackdrop';
+import BlurredCoversBackdrop, { GRID } from '../components/BlurredCoversBackdrop';
 import SignInToConnect from '../components/SignInToConnect';
 import { useAuth } from '../contexts/AuthContext';
-import { GameCardDto, PagedResult } from '../interfaces/types';
 import { errorText, postJson } from '../lib/accountApi';
 import {
   LINK_OUTCOMES,
@@ -20,8 +19,6 @@ import {
 import { apiUrl } from '../services/apiBase';
 
 type Notice = { ok: boolean; text: string };
-
-const GRID = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6';
 
 /** After an import, background jobs add missing games and achievement counts: look again at these moments (ms). */
 const RECHECK_AFTER = [20_000, 60_000, 150_000];
