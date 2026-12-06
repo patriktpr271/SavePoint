@@ -132,6 +132,7 @@ const PlayStationLibraryPage: React.FC = () => {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [statusFailed, setStatusFailed] = useState(false);
   const rechecks = useRef<number[]>([]);
 
   const loadStatus = useCallback(async () => {
@@ -147,10 +148,25 @@ const PlayStationLibraryPage: React.FC = () => {
     if (response.ok) setLibrary(await response.json());
   }, []);
 
+  const startLoad = useCallback(async () => {
+    setStatusFailed(false);
+    try {
+      const s = await loadStatus();
+      if (!s) {
+        setStatusFailed(true);
+        return;
+      }
+      if (s.linked) await loadLibrary();
+      else setLibrary([]);
+    } catch {
+      setStatusFailed(true);
+    }
+  }, [loadStatus, loadLibrary]);
+
   useEffect(() => {
     if (!user) return;
-    loadStatus().then((s) => (s?.linked ? loadLibrary() : setLibrary([])));
-  }, [user, loadStatus, loadLibrary]);
+    void startLoad();
+  }, [user, startLoad]);
 
   useEffect(() => () => rechecks.current.forEach((t) => window.clearTimeout(t)), []);
 
@@ -229,6 +245,17 @@ const PlayStationLibraryPage: React.FC = () => {
     else next.set('sort', key);
     setSearchParams(next, { replace: true });
   };
+
+  if (user && !status && statusFailed) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-[1320px] flex-col items-center justify-center gap-4 px-4 text-center">
+        <p role="alert" className="text-lg">PlayStation isn't available right now.</p>
+        <button type="button" className="btn btn-primary" onClick={() => void startLoad()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
 
   if (authLoading || (user && !status)) {
     return (

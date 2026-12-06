@@ -42,6 +42,7 @@ Names for `~/homeserver/.env.example` (values go only into `~/homeserver/.env`, 
 | `SAVEPOINT_SMTP_USERNAME` | Brevo SMTP login (Settings → SMTP & API → SMTP) | `9a1b2c001@smtp-brevo.com` | yes |
 | `SAVEPOINT_SMTP_PASSWORD` | Brevo SMTP key (not the account password) | `xsmtpsib-…` | yes |
 | `SAVEPOINT_EMAIL_FROM` | Sender address, verified in Brevo (Senders, domains & IPs) | `savepoint.noreply@gmail.com` | no |
+| `PSN_NPSSO` | NPSSO cookie of the PSN account SavePoint reads trophy data with (see *PlayStation library* below). Mapped to `Psn__Npsso`; empty = PlayStation import off | `(64 characters)` | yes |
 
 Set by the compose file (not secrets): `ASPNETCORE_URLS`, `ConnectionStrings__DefaultConnection` (built from the DB password), `App__TrustedProxies`, `AllowedHosts`, `TZ`, and `App__PublicUrl` / `Email__*` from the variables above.
 
@@ -181,7 +182,7 @@ savepoint.homemig.duckdns.org {
         Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
         # Report-only for now: violations show in the browser console, nothing is blocked.
         # The sha256 is the theme script in index.html; update it if that script changes.
-        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-1y+B+SDMdQ742MUzUaRudpT4T7DrvLz1bDll9mv6vbI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.igdb.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'sha256-1y+B+SDMdQ742MUzUaRudpT4T7DrvLz1bDll9mv6vbI='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.igdb.com https://*.playstation.net https://*.playstation.com https://*.steamstatic.com https://steamcdn-a.akamaihd.net; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         -Server
     }
 
@@ -267,6 +268,18 @@ The database starts empty. From the home network or VPN, sign in as the admin, o
 3. `manual-rating-backfill`: only needed if games were imported before ratings existed.
 
 After that, weekly jobs keep the data current.
+
+### 5a. PlayStation library
+
+The PlayStation import reads users' public trophy and play data through one PSN account that SavePoint signs in with, using its NPSSO cookie.
+
+1. In a browser, sign in at playstation.com with that account.
+2. In the same browser, open `https://ca.account.sony.com/api/v1/ssocookie` and copy the value of `npsso` (64 characters).
+3. Put it into `~/homeserver/.env` as `PSN_NPSSO=...` (`chmod 600`). The compose file maps it to `Psn__Npsso`. Recreate the container: `docker compose up -d savepoint`.
+
+The NPSSO is as good as a password for that PlayStation account: never commit it, paste it into chats or tickets, or put it in a file other than `.env`. It expires after about 2 months. When the server log says `PSN token expired or invalid; renew PSN_NPSSO`, repeat steps 1-3. Leave `PSN_NPSSO` empty to switch the import off (the page then says it isn't set up on this server).
+
+Cover and trophy images come from PlayStation's CDN, so the Caddy CSP `img-src` needs `https://*.playstation.net https://*.playstation.com` (included in the line in section 3). Steam library covers need `https://*.steamstatic.com https://steamcdn-a.akamaihd.net` in the same list.
 
 ### 6. Backups
 

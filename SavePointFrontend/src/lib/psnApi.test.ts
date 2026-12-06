@@ -78,3 +78,15 @@ describe('cardDetail', () => {
     expect(cardDetail(card({}))).toBe('');
   });
 });
+
+describe('sortPsnCards recent', () => {
+  it('orders by lastPlayedAt (including trophy-derived dates) descending, undated last', () => {
+    const cards = [
+      card({ name: 'None' }),
+      card({ name: 'Old', lastPlayedAt: '2024-01-01T00:00:00Z' }),
+      card({ name: 'New', lastPlayedAt: '2025-06-01T00:00:00Z' }),
+      card({ name: 'Mid', lastPlayedAt: '2024-09-01T00:00:00Z' }),
+    ];
+    expect(sortPsnCards(cards, 'recent').map((c) => c.name)).toEqual(['New', 'Mid', 'Old', 'None']);
+  });
+});
