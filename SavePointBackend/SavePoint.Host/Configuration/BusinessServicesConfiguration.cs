@@ -17,6 +17,7 @@ namespace SavePoint.Host.Configuration
             services.AddScoped<IUserListService, UserListService>();
             services.AddScoped<ISteamLibraryService, SteamLibraryService>();
             services.AddScoped<ISteamStoreImportService, SteamStoreImportService>();
+            services.AddScoped<IPsnLibraryService, PsnLibraryService>();
             services.AddScoped<IReviewService, ReviewService>();
             services.AddScoped<IBackgroundJobService, BackgroundJobService>();
             services.AddScoped<SavePoint.Host.Services.AccountCleanupJob>();

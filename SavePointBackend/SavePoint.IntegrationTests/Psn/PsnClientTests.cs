@@ -169,6 +169,7 @@ namespace SavePoint.IntegrationTests.Psn
             astro.Earned.Platinum.Should().Be(1);
             astro.Defined.Bronze.Should().Be(30);
             astro.Platform.Should().Be("PS5");
+            result.Value![2].Platform.Should().Be("PS4"); // "PS4,PSVITA" from Sony: one value, PS5 > PS4 > PS3 > PSVITA
             astro.LastUpdatedAt.Should().Be(new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc));
             handler.Requests.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/trophyTitles")).Should().Be(2);
         }

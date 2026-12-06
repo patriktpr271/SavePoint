@@ -138,5 +138,50 @@ namespace SavePoint.DAL.Repositories
                 .FirstOrDefaultAsync();
             return (link?.PsnAccountId, link?.PsnLastImportAt);
         }
+
+        public async Task<PsnUserLink?> GetStatusAsync(string userId)
+        {
+            return await _context.Users.AsNoTracking()
+                .Where(u => u.Id == userId && u.PsnAccountId != null)
+                .Select(u => new PsnUserLink(u.PsnAccountId!, u.PsnOnlineId, u.PsnAvatarUrl, u.PsnLastImportAt,
+                    u.PsnTrophiesVisible, u.PsnHistoryVisible, u.PsnTrophySummaryJson))
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task SetLinkAsync(string userId, PsnUserLink link)
+        {
+            await _context.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.PsnAccountId, link.AccountId)
+                .SetProperty(u => u.PsnOnlineId, link.OnlineId)
+                .SetProperty(u => u.PsnAvatarUrl, link.AvatarUrl)
+                .SetProperty(u => u.PsnLastImportAt, (DateTime?)null)
+                .SetProperty(u => u.PsnTrophiesVisible, link.TrophiesVisible)
+                .SetProperty(u => u.PsnHistoryVisible, link.HistoryVisible)
+                .SetProperty(u => u.PsnTrophySummaryJson, link.TrophySummaryJson));
+        }
+
+        public async Task ClearLinkAsync(string userId)
+        {
+            await _context.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(s => s
+                .SetProperty(u => u.PsnAccountId, (string?)null)
+                .SetProperty(u => u.PsnOnlineId, (string?)null)
+                .SetProperty(u => u.PsnAvatarUrl, (string?)null)
+                .SetProperty(u => u.PsnLastImportAt, (DateTime?)null)
+                .SetProperty(u => u.PsnTrophiesVisible, false)
+                .SetProperty(u => u.PsnHistoryVisible, false)
+                .SetProperty(u => u.PsnTrophySummaryJson, (string?)null));
+        }
+
+        public async Task<bool> SetImportResultAsync(string userId, string accountId, DateTime importedAt,
+            bool trophiesVisible, bool historyVisible, string? trophySummaryJson)
+        {
+            var updated = await _context.Users.Where(u => u.Id == userId && u.PsnAccountId == accountId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.PsnLastImportAt, importedAt)
+                    .SetProperty(u => u.PsnTrophiesVisible, trophiesVisible)
+                    .SetProperty(u => u.PsnHistoryVisible, historyVisible)
+                    .SetProperty(u => u.PsnTrophySummaryJson, trophySummaryJson));
+            return updated > 0;
+        }
     }
 }

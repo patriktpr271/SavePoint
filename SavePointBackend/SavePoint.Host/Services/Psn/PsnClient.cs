@@ -117,7 +117,7 @@ namespace SavePoint.Host.Services.Psn
                     Str(t, "npServiceName") ?? "trophy",
                     Str(t, "trophyTitleName") ?? string.Empty,
                     Str(t, "trophyTitleIconUrl"),
-                    Str(t, "trophyTitlePlatform") ?? string.Empty,
+                    SinglePlatform(Str(t, "trophyTitlePlatform")),
                     Int(t, "progress"),
                     Counts(t.GetProperty("earnedTrophies")),
                     Counts(t.GetProperty("definedTrophies")),
@@ -467,6 +467,17 @@ namespace SavePoint.Host.Services.Psn
             try { return (int)Math.Floor(XmlConvert.ToTimeSpan(iso).TotalMinutes); }
             catch (FormatException) { return null; }
             catch (OverflowException) { return null; }
+        }
+
+        private static readonly string[] PlatformPreference = { "PS5", "PS4", "PS3", "PSVITA" };
+
+        /// <summary>Sony may send a combined value such as "PS4,PSVITA"; keep one, preferring PS5 > PS4 > PS3 > PSVITA.</summary>
+        private static string SinglePlatform(string? platform)
+        {
+            if (string.IsNullOrWhiteSpace(platform)) return string.Empty;
+            var parts = platform.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(p => p.ToUpperInvariant()).ToList();
+            return PlatformPreference.FirstOrDefault(parts.Contains) ?? parts.FirstOrDefault() ?? string.Empty;
         }
 
         private static string PlatformOf(string? category) => category switch
