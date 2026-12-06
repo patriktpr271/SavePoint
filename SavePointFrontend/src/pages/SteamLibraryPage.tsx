@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import GameCard from '../components/GameCard';
+import BlurredCoversBackdrop from '../components/BlurredCoversBackdrop';
+import SignInToConnect from '../components/SignInToConnect';
 import { useAuth } from '../contexts/AuthContext';
 import { GameCardDto, PagedResult } from '../interfaces/types';
 import { errorText, postJson } from '../lib/accountApi';
@@ -84,46 +86,19 @@ const NoticeBox: React.FC<{ notice: Notice }> = ({ notice }) => (
 );
 
 /** Not linked: real covers, blurred, behind the one thing to do here. */
-const ConnectSteam: React.FC<{ notice: Notice | null }> = ({ notice }) => {
-  const [covers, setCovers] = useState<GameCardDto[]>([]);
-
-  useEffect(() => {
-    fetch('/api/game/popular/1?pageNumber=1&pageSize=18')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: PagedResult<GameCardDto> | null) => data && setCovers(data.items))
-      .catch(() => undefined);
-  }, []);
-
-  return (
-    <div className="relative mt-8 min-h-[560px] overflow-hidden">
-      <div aria-hidden="true" className={`${GRID} pointer-events-none select-none opacity-45 blur-[5px] [mask-image:linear-gradient(to_bottom,black_55%,transparent)]`}>
-        {(covers.length > 0 ? covers : Array.from({ length: 18 }, () => null)).map((game, i) => (
-          <div key={game?.id ?? i}>
-            <div className="aspect-[3/4] overflow-hidden rounded-[3px] bg-base-300">
-              {game?.coverUrl && <img src={game.coverUrl} alt="" className="h-full w-full object-cover" />}
-            </div>
-            <div className="mt-2.5 h-3 w-3/4 rounded-[2px] bg-base-300" />
-            <div className="mt-1.5 h-2.5 w-1/3 rounded-[2px] bg-base-300" />
-          </div>
-        ))}
-      </div>
-
-      <div className="absolute inset-x-0 top-24 flex justify-center px-4">
-        <div className="w-full max-w-md rounded-box border border-base-300 bg-base-100 p-6 shadow-xl">
-          <h2 className="text-2xl font-bold [font-stretch:80%]">Connect your Steam account</h2>
-          <p className="mt-2 text-sm text-base-content/75">
-            Your Steam games show up here with your playtime, and Play starts them on this computer. SavePoint only
-            gets your public Steam ID, never your password.
-          </p>
-          {notice && <div className="mt-4"><NoticeBox notice={notice} /></div>}
-          <a href={apiUrl('/api/steam/link')} className="btn btn-primary mt-5">
-            Sign in through Steam
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-};
+const ConnectSteam: React.FC<{ notice: Notice | null }> = ({ notice }) => (
+  <BlurredCoversBackdrop>
+    <h2 className="text-2xl font-bold [font-stretch:80%]">Connect your Steam account</h2>
+    <p className="mt-2 text-sm text-base-content/75">
+      Your Steam games show up here with your playtime, and Play starts them on this computer. SavePoint only
+      gets your public Steam ID, never your password.
+    </p>
+    {notice && <div className="mt-4"><NoticeBox notice={notice} /></div>}
+    <a href={apiUrl('/api/steam/link')} className="btn btn-primary mt-5">
+      Sign in through Steam
+    </a>
+  </BlurredCoversBackdrop>
+);
 
 const SteamLibraryPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
@@ -243,9 +218,10 @@ const SteamLibraryPage: React.FC = () => {
 
   if (!user) {
     return (
-      <div className="mx-auto flex max-w-xl flex-col items-start gap-3 px-6 py-24">
-        <h1 className="text-3xl font-bold">Sign in to see your Steam library</h1>
-        <p className="text-base-content/70">Link Steam to your SavePoint account and your games show up here.</p>
+      <div className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8">
+        <BlurredCoversBackdrop>
+          <SignInToConnect platform="Steam" />
+        </BlurredCoversBackdrop>
       </div>
     );
   }

@@ -6,6 +6,7 @@ import LoginModal from './LoginModal';
 import BrandMark from './ui/BrandMark';
 import ThemeToggle from './ui/ThemeToggle';
 import { useAuth } from '../contexts/AuthContext';
+import { OPEN_LOGIN_EVENT } from '../lib/authEvents';
 import { onRegisterRequested, onSignInRequested } from '../lib/signInPrompt';
 
 const navLinks = [
@@ -74,8 +75,8 @@ export default function Navbar() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const { user, logout, loading, isAdmin } = useAuth();
-  // The Steam library is per account, so it's only in the menu when signed in.
-  const visibleLinks = user ? [...navLinks, { to: '/steam', label: 'Steam library' }] : navLinks;
+  // Library tabs are open to everyone; signed-out visitors get a sign-in prompt on the page.
+  const visibleLinks = [...navLinks, { to: '/steam', label: 'Steam library' }];
   const userMenuRef = useRef<HTMLDetailsElement>(null);
   const location = useLocation();
 
@@ -92,6 +93,14 @@ export default function Navbar() {
       offSignIn();
       offRegister();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Pages can ask for the sign-in window through a window event (see lib/authEvents).
+  useEffect(() => {
+    const open = () => openLogin();
+    window.addEventListener(OPEN_LOGIN_EVENT, open);
+    return () => window.removeEventListener(OPEN_LOGIN_EVENT, open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
