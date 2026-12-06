@@ -23,6 +23,12 @@ namespace SavePoint.DAL.Repositories
 
         public async Task<bool> ReplaceForUserAsync(string userId, string accountId, IReadOnlyCollection<PsnLibraryGame> rows)
         {
+            // Postgres runs with a retrying execution strategy, which only allows a hand-started
+            // transaction inside strategy.ExecuteAsync; each retry replays the whole unit from a clean tracker.
+            var strategy = _context.Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+            _context.ChangeTracker.Clear();
             await using var transaction = await _context.Database.BeginTransactionAsync();
 
             var now = DateTime.UtcNow;
@@ -122,6 +128,7 @@ namespace SavePoint.DAL.Repositories
             await transaction.CommitAsync();
             _context.ChangeTracker.Clear();
             return true;
+            });
         }
 
         public async Task DeleteForUserAsync(string userId)

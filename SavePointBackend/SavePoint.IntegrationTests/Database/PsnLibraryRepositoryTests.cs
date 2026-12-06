@@ -48,6 +48,31 @@ namespace SavePoint.IntegrationTests.Database
             (await repo.GetLinkAsync(userId)).LastImportAt.Should().BeNull();
         }
 
+        /// <summary>Like Npgsql's EnableRetryOnFailure: retries, so hand-started transactions must go through ExecuteAsync.</summary>
+        private sealed class RetryingStrategy(Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies deps) : Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy(deps, 3, TimeSpan.FromMilliseconds(10))
+        {
+            protected override bool ShouldRetryOn(Exception exception) => false;
+        }
+
+        [Fact]
+        public async Task Replace_UnderRetryingExecutionStrategy_Works()
+        {
+            var userId = await CreateUserAsync();
+
+            using var scope = _factory.Services.CreateScope();
+            var connection = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Database.GetDbConnection();
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseSqlite(connection, o => o.ExecutionStrategy(d => new RetryingStrategy(d)))
+                .Options;
+            await using var context = new ApplicationDbContext(options);
+            var repo = new PsnLibraryRepository(context);
+
+            var written = await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("A", "NPWR1", "CUSA10") });
+
+            written.Should().BeTrue();
+            (await repo.GetForUserAsync(userId)).Should().ContainSingle();
+        }
+
         [Fact]
         public async Task Replace_StillLinked_StampsTheUserRow()
         {
