@@ -21,5 +21,16 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
         Task DeleteAsync(string userId, string actingUserId);
 
         Task<AdminAuditPageDto> GetAuditLogAsync(int page, int pageSize);
+
+        Task<AdminListPageDto> GetReportedListsAsync(int page, int pageSize);
+
+        Task<AdminListPageDto> GetListsAsync(AdminListQuery query);
+
+        Task<List<AdminListReportDto>> GetListReportsAsync(Guid listId);
+
+        /// <summary>Deletes any list, built-in ones included (the app recreates those empty when needed).</summary>
+        Task DeleteListAsync(Guid listId, string actingUserId);
+
+        Task DismissListReportsAsync(Guid listId, string actingUserId);
     }
 }

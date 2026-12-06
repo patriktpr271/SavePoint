@@ -4,6 +4,7 @@ using SavePoint.Common.Dtos.Admin;
 using SavePoint.Common.Exceptions;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Admin;
+using SavePoint.Entities.Lists;
 using SavePoint.Entities.Users;
 
 namespace SavePoint.BusinessLogic.Services
@@ -107,14 +108,47 @@ namespace SavePoint.BusinessLogic.Services
                 throw new BusinessException("Remove admin access before deleting this account.");
             }
 
-            // Reviews and lists are removed by cascade; votes are not, so clear them first.
+            // Reviews and lists are removed by cascade; votes and filed reports are not, so clear them first.
             await _adminRepository.RemoveVotesByUserAsync(user.Id);
+            await _adminRepository.RemoveReportsByUserAsync(user.Id);
             EnsureSucceeded(await _userManager.DeleteAsync(user));
             await AuditAsync(actingUserId, AdminAuditActions.Delete, user);
         }
 
         public Task<AdminAuditPageDto> GetAuditLogAsync(int page, int pageSize) =>
             _adminRepository.GetAuditPageAsync(page, pageSize);
+
+        public Task<AdminListPageDto> GetReportedListsAsync(int page, int pageSize) =>
+            _adminRepository.GetReportedListsAsync(page, pageSize);
+
+        public Task<AdminListPageDto> GetListsAsync(AdminListQuery query) =>
+            _adminRepository.GetListsAsync(query);
+
+        public Task<List<AdminListReportDto>> GetListReportsAsync(Guid listId) =>
+            _adminRepository.GetOpenReportsAsync(listId);
+
+        public async Task DeleteListAsync(Guid listId, string actingUserId)
+        {
+            var list = await FindListAsync(listId);
+            await _adminRepository.DeleteListAsync(listId);
+            await AuditAsync(actingUserId, AdminAuditActions.DeleteList, list.User, list.Name);
+        }
+
+        public async Task DismissListReportsAsync(Guid listId, string actingUserId)
+        {
+            var list = await FindListAsync(listId);
+            var dismissed = await _adminRepository.ResolveOpenReportsAsync(listId);
+            if (dismissed == 0)
+            {
+                return;
+            }
+
+            await AuditAsync(actingUserId, AdminAuditActions.DismissListReports, list.User,
+                $"{list.Name} ({dismissed} {(dismissed == 1 ? "report" : "reports")})");
+        }
+
+        private async Task<UserList> FindListAsync(Guid listId) =>
+            await _adminRepository.GetListWithOwnerAsync(listId) ?? throw new NotFoundException("List", listId);
 
         /// <summary>Records an admin action after it succeeded. Names are copied so the entry outlives renames and deletions.</summary>
         private async Task AuditAsync(string actingUserId, string action, ApplicationUser target, string? details = null)

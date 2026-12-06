@@ -61,6 +61,8 @@ namespace SavePoint.Common.Dtos.Admin
         public int GameCount { get; set; }
         public int ReviewCount { get; set; }
         public int ListCount { get; set; }
+        /// <summary>Lists with at least one open report.</summary>
+        public int OpenReportCount { get; set; }
         public List<AdminImportRunDto> RecentImports { get; set; } = new();
     }
 
@@ -87,5 +89,48 @@ namespace SavePoint.Common.Dtos.Admin
         public int PageNumber { get; set; }
         public int PageSize { get; set; }
         public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling((double)TotalCount / PageSize);
+    }
+
+    /// <summary>A list as the moderation page shows it. Built-in lists are included and marked.</summary>
+    public class AdminListDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string OwnerId { get; set; } = string.Empty;
+        public string OwnerUserName { get; set; } = string.Empty;
+        public bool IsPublic { get; set; }
+        public bool IsDefault { get; set; }
+        public int GameCount { get; set; }
+        public int OpenReportCount { get; set; }
+        public Dictionary<string, int> OpenReportsByReason { get; set; } = new();
+        public DateTime? LatestReportAt { get; set; }
+    }
+
+    public class AdminListPageDto
+    {
+        public List<AdminListDto> Items { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int PageNumber { get; set; }
+        public int PageSize { get; set; }
+        public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling((double)TotalCount / PageSize);
+    }
+
+    public class AdminListQuery
+    {
+        public string? Search { get; set; }
+        /// <summary>all, public or private.</summary>
+        public string Visibility { get; set; } = "all";
+        public int Page { get; set; } = 1;
+        public int PageSize { get; set; } = 25;
+    }
+
+    public class AdminListReportDto
+    {
+        public Guid Id { get; set; }
+        public string Reason { get; set; } = string.Empty;
+        public string? Note { get; set; }
+        public string ReporterUserName { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
     }
 }

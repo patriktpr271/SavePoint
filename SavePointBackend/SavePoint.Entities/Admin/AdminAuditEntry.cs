@@ -29,5 +29,7 @@ namespace SavePoint.Entities.Admin
         public const string Suspend = "Suspend";
         public const string Restore = "Restore";
         public const string Delete = "Delete";
+        public const string DeleteList = "DeleteList";
+        public const string DismissListReports = "DismissListReports";
     }
 }

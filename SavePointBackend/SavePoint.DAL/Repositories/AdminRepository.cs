@@ -1,4 +1,5 @@
 using SavePoint.Entities.Admin;
+using SavePoint.Entities.Lists;
 using Microsoft.EntityFrameworkCore;
 using SavePoint.Common.Dtos.Admin;
 using SavePoint.DAL.Contexts;
@@ -48,6 +49,7 @@ namespace SavePoint.DAL.Repositories
                 GameCount = await _context.Games.CountAsync(),
                 ReviewCount = await _context.Reviews.CountAsync(),
                 ListCount = await _context.UserLists.CountAsync(l => !l.IsDefault),
+                OpenReportCount = await CountListsWithOpenReportsAsync(),
                 RecentImports = recentImports
             };
         }
@@ -156,6 +158,126 @@ namespace SavePoint.DAL.Repositories
                 .ToListAsync();
 
             return new AdminAuditPageDto { Items = items, TotalCount = total, PageNumber = page, PageSize = pageSize };
+        }
+
+        public async Task<AdminListPageDto> GetReportedListsAsync(int page, int pageSize)
+        {
+            var lists = _context.UserLists.AsNoTracking().Where(l => l.Reports.Any(r => r.ResolvedAt == null));
+            var ordered = ProjectLists(lists)
+                .OrderByDescending(l => l.OpenReportCount)
+                .ThenByDescending(l => l.LatestReportAt);
+            return await PageListsAsync(lists, ordered, page, pageSize);
+        }
+
+        public async Task<AdminListPageDto> GetListsAsync(AdminListQuery query)
+        {
+            var lists = _context.UserLists.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var term = query.Search.Trim().ToLower();
+                lists = lists.Where(l =>
+                    l.Name.ToLower().Contains(term) ||
+                    l.Description.ToLower().Contains(term) ||
+                    (l.User.UserName != null && l.User.UserName.ToLower().Contains(term)));
+            }
+
+            switch (query.Visibility?.ToLowerInvariant())
+            {
+                case "public":
+                    lists = lists.Where(l => l.IsPublic);
+                    break;
+                case "private":
+                    lists = lists.Where(l => !l.IsPublic);
+                    break;
+            }
+
+            var ordered = ProjectLists(lists.OrderByDescending(l => l.CreatedAt).ThenBy(l => l.Id));
+            return await PageListsAsync(lists, ordered, query.Page, query.PageSize);
+        }
+
+        public Task<int> CountListsWithOpenReportsAsync() =>
+            _context.UserLists.CountAsync(l => l.Reports.Any(r => r.ResolvedAt == null));
+
+        public Task<List<AdminListReportDto>> GetOpenReportsAsync(Guid listId) =>
+            _context.ListReports.AsNoTracking()
+                .Where(r => r.UserListId == listId && r.ResolvedAt == null)
+                .OrderByDescending(r => r.CreatedAt)
+                .Select(r => new AdminListReportDto
+                {
+                    Id = r.Id,
+                    Reason = r.Reason,
+                    Note = r.Note,
+                    ReporterUserName = r.Reporter.UserName ?? string.Empty,
+                    CreatedAt = r.CreatedAt,
+                })
+                .ToListAsync();
+
+        public Task<UserList?> GetListWithOwnerAsync(Guid listId) =>
+            _context.UserLists.Include(l => l.User).FirstOrDefaultAsync(l => l.Id == listId);
+
+        public Task DeleteListAsync(Guid listId) =>
+            _context.UserLists.Where(l => l.Id == listId).ExecuteDeleteAsync();
+
+        public Task<int> ResolveOpenReportsAsync(Guid listId)
+        {
+            var now = DateTime.UtcNow;
+            return _context.ListReports
+                .Where(r => r.UserListId == listId && r.ResolvedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.ResolvedAt, now));
+        }
+
+        public Task RemoveReportsByUserAsync(string userId) =>
+            _context.ListReports.Where(r => r.ReporterUserId == userId).ExecuteDeleteAsync();
+
+        private sealed class ListRow
+        {
+            public AdminListDto Dto { get; set; } = null!;
+            public int OpenReportCount { get; set; }
+            public DateTime? LatestReportAt { get; set; }
+        }
+
+        private static IQueryable<ListRow> ProjectLists(IQueryable<UserList> lists) =>
+            lists.Select(l => new ListRow
+            {
+                OpenReportCount = l.Reports.Count(r => r.ResolvedAt == null),
+                LatestReportAt = l.Reports.Where(r => r.ResolvedAt == null).Max(r => (DateTime?)r.CreatedAt),
+                Dto = new AdminListDto
+                {
+                    Id = l.Id,
+                    Name = l.Name,
+                    Description = l.Description,
+                    OwnerId = l.UserId,
+                    OwnerUserName = l.User.UserName ?? string.Empty,
+                    IsPublic = l.IsPublic,
+                    IsDefault = l.IsDefault,
+                    GameCount = l.UserListItems.Count,
+                },
+            });
+
+        private async Task<AdminListPageDto> PageListsAsync(IQueryable<UserList> filtered, IQueryable<ListRow> ordered, int page, int pageSize)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+
+            var total = await filtered.CountAsync();
+            var rows = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+
+            var ids = rows.Select(r => r.Dto.Id).ToList();
+            var reasons = await _context.ListReports.AsNoTracking()
+                .Where(r => ids.Contains(r.UserListId) && r.ResolvedAt == null)
+                .GroupBy(r => new { r.UserListId, r.Reason })
+                .Select(g => new { g.Key.UserListId, g.Key.Reason, Count = g.Count() })
+                .ToListAsync();
+
+            foreach (var row in rows)
+            {
+                row.Dto.OpenReportCount = row.OpenReportCount;
+                row.Dto.LatestReportAt = row.LatestReportAt;
+                row.Dto.OpenReportsByReason = reasons.Where(r => r.UserListId == row.Dto.Id).ToDictionary(r => r.Reason, r => r.Count);
+            }
+
+            return new AdminListPageDto { Items = rows.Select(r => r.Dto).ToList(), TotalCount = total, PageNumber = page, PageSize = pageSize };
         }
 
         private Task<string?> GetRoleIdAsync(string roleName) =>

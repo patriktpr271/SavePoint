@@ -54,5 +54,31 @@ namespace SavePoint.Host.Controllers
             await _adminService.DeleteAsync(userId, CurrentUserId);
             return NoContent();
         }
+
+        [HttpGet("lists/reported")]
+        public async Task<ActionResult<AdminListPageDto>> GetReportedLists([FromQuery] int page = 1, [FromQuery] int pageSize = 25) =>
+            Ok(await _adminService.GetReportedListsAsync(page, pageSize));
+
+        [HttpGet("lists")]
+        public async Task<ActionResult<AdminListPageDto>> GetLists([FromQuery] AdminListQuery query) =>
+            Ok(await _adminService.GetListsAsync(query));
+
+        [HttpGet("lists/{id:guid}/reports")]
+        public async Task<ActionResult<List<AdminListReportDto>>> GetListReports(Guid id) =>
+            Ok(await _adminService.GetListReportsAsync(id));
+
+        [HttpDelete("lists/{id:guid}")]
+        public async Task<IActionResult> DeleteList(Guid id)
+        {
+            await _adminService.DeleteListAsync(id, CurrentUserId);
+            return NoContent();
+        }
+
+        [HttpPost("lists/{id:guid}/dismiss-reports")]
+        public async Task<IActionResult> DismissListReports(Guid id)
+        {
+            await _adminService.DismissListReportsAsync(id, CurrentUserId);
+            return NoContent();
+        }
     }
 }

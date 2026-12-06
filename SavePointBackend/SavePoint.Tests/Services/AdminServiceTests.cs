@@ -5,6 +5,8 @@ using SavePoint.BusinessLogic.Services;
 using SavePoint.Common.Dtos.Admin;
 using SavePoint.Common.Exceptions;
 using SavePoint.DAL.Repositories.Interfaces;
+using SavePoint.Entities.Admin;
+using SavePoint.Entities.Lists;
 using SavePoint.Entities.Users;
 
 namespace SavePoint.Tests.Services
@@ -157,6 +159,96 @@ namespace SavePoint.Tests.Services
             _userManager.Setup(m => m.FindByIdAsync("missing")).ReturnsAsync((ApplicationUser?)null);
 
             var act = () => _service.DeleteAsync("missing", ActingAdminId);
+
+            await act.Should().ThrowAsync<NotFoundException>();
+        }
+        [Fact]
+        public async Task Delete_RegularUser_RemovesReportsBeforeDeleting()
+        {
+            var user = GivenUser("user-2");
+            var calls = new List<string>();
+            _repository.Setup(r => r.RemoveReportsByUserAsync("user-2")).Callback(() => calls.Add("reports")).Returns(Task.CompletedTask);
+            _userManager.Setup(m => m.DeleteAsync(user)).Callback(() => calls.Add("user")).ReturnsAsync(IdentityResult.Success);
+
+            await _service.DeleteAsync("user-2", ActingAdminId);
+
+            calls.Should().Equal("reports", "user");
+        }
+
+        private UserList GivenList(string name = "My list", bool isDefault = false)
+        {
+            GivenUser(ActingAdminId, isAdmin: true);
+            var owner = GivenUser("owner-1");
+            var list = new UserList { Id = Guid.NewGuid(), Name = name, IsDefault = isDefault, UserId = owner.Id, User = owner };
+            _repository.Setup(r => r.GetListWithOwnerAsync(list.Id)).ReturnsAsync(list);
+            return list;
+        }
+
+        [Fact]
+        public async Task DeleteList_WritesAuditWithOwnerAndName()
+        {
+            var list = GivenList();
+            AdminAuditEntry? entry = null;
+            _repository.Setup(r => r.AddAuditEntryAsync(It.IsAny<AdminAuditEntry>())).Callback<AdminAuditEntry>(e => entry = e);
+
+            await _service.DeleteListAsync(list.Id, ActingAdminId);
+
+            _repository.Verify(r => r.DeleteListAsync(list.Id), Times.Once);
+            entry.Should().NotBeNull();
+            entry!.Action.Should().Be(AdminAuditActions.DeleteList);
+            entry.TargetUserId.Should().Be("owner-1");
+            entry.Details.Should().Be("My list");
+            entry.ActorUserId.Should().Be(ActingAdminId);
+        }
+
+        [Fact]
+        public async Task DeleteList_Missing_ThrowsNotFound()
+        {
+            var act = () => _service.DeleteListAsync(Guid.NewGuid(), ActingAdminId);
+
+            await act.Should().ThrowAsync<NotFoundException>();
+            _repository.Verify(r => r.DeleteListAsync(It.IsAny<Guid>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task DeleteList_DefaultList_IsAllowed()
+        {
+            var list = GivenList("Want to Play", isDefault: true);
+
+            await _service.DeleteListAsync(list.Id, ActingAdminId);
+
+            _repository.Verify(r => r.DeleteListAsync(list.Id), Times.Once);
+        }
+
+        [Fact]
+        public async Task DismissReports_WritesAuditWithCount()
+        {
+            var list = GivenList();
+            _repository.Setup(r => r.ResolveOpenReportsAsync(list.Id)).ReturnsAsync(3);
+            AdminAuditEntry? entry = null;
+            _repository.Setup(r => r.AddAuditEntryAsync(It.IsAny<AdminAuditEntry>())).Callback<AdminAuditEntry>(e => entry = e);
+
+            await _service.DismissListReportsAsync(list.Id, ActingAdminId);
+
+            entry!.Action.Should().Be(AdminAuditActions.DismissListReports);
+            entry.Details.Should().Be("My list (3 reports)");
+        }
+
+        [Fact]
+        public async Task DismissReports_NothingOpen_WritesNoAudit()
+        {
+            var list = GivenList();
+            _repository.Setup(r => r.ResolveOpenReportsAsync(list.Id)).ReturnsAsync(0);
+
+            await _service.DismissListReportsAsync(list.Id, ActingAdminId);
+
+            _repository.Verify(r => r.AddAuditEntryAsync(It.IsAny<AdminAuditEntry>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task DismissReports_Missing_ThrowsNotFound()
+        {
+            var act = () => _service.DismissListReportsAsync(Guid.NewGuid(), ActingAdminId);
 
             await act.Should().ThrowAsync<NotFoundException>();
         }
