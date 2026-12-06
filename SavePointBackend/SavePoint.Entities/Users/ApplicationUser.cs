@@ -23,6 +23,24 @@ namespace SavePoint.Entities.Users
 		/// <summary>When the Steam library was last imported (UTC).</summary>
 		public DateTime? SteamLastImportAt { get; set; }
 
+		/// <summary>Linked PlayStation account id (numeric string). Not unique: the same console account may be linked by several users.</summary>
+		public string? PsnAccountId { get; set; }
+
+		/// <summary>PlayStation online id (display name).</summary>
+		public string? PsnOnlineId { get; set; }
+
+		public string? PsnAvatarUrl { get; set; }
+
+		/// <summary>When the PlayStation library was last imported (UTC).</summary>
+		public DateTime? PsnLastImportAt { get; set; }
+
+		public bool PsnTrophiesVisible { get; set; }
+
+		public bool PsnHistoryVisible { get; set; }
+
+		/// <summary>Serialised PsnTrophySummary (level, tier, totals).</summary>
+		public string? PsnTrophySummaryJson { get; set; }
+
 		// Navigation properties
 		public ICollection<Review> Reviews { get; set; } = new List<Review>();
 		public ICollection<UserList> UserLists { get; set; } = new List<UserList>();

@@ -357,6 +357,22 @@ namespace SavePoint.DAL.Migrations
                     b.ToTable("GamePlatforms");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Games.GamePsnTitle", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TitleId")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.HasKey("GameId", "TitleId");
+
+                    b.HasIndex("TitleId");
+
+                    b.ToTable("GamePsnTitles");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Games.Genre", b =>
                 {
                     b.Property<Guid>("Id")
@@ -678,6 +694,126 @@ namespace SavePoint.DAL.Migrations
                     b.ToTable("Popularities");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Psn.PsnLibraryGame", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("DefinedBronze")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DefinedGold")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DefinedPlatinum")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DefinedSilver")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("EarnedBronze")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("EarnedGold")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("EarnedPlatinum")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("EarnedSilver")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IconUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NpCommunicationId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("NpServiceName")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateTime?>("TrophiesUpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("TrophyProgress")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId");
+
+                    b.HasIndex("UserId", "NpCommunicationId")
+                        .IsUnique()
+                        .HasFilter("\"NpCommunicationId\" IS NOT NULL");
+
+                    b.ToTable("PsnLibraryGames");
+                });
+
+            modelBuilder.Entity("SavePoint.Entities.Psn.PsnLibraryTitle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("LastPlayedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("PlaytimeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PsnLibraryGameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TitleId")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PsnLibraryGameId");
+
+                    b.HasIndex("UserId", "TitleId")
+                        .IsUnique();
+
+                    b.ToTable("PsnLibraryTitles");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Reviews.Review", b =>
                 {
                     b.Property<Guid>("Id")
@@ -817,6 +953,29 @@ namespace SavePoint.DAL.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PsnAccountId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PsnAvatarUrl")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("PsnHistoryVisible")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PsnLastImportAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("PsnOnlineId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("PsnTrophiesVisible")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PsnTrophySummaryJson")
+                        .HasColumnType("text");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
@@ -842,6 +1001,8 @@ namespace SavePoint.DAL.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("PsnAccountId");
 
                     b.HasIndex("SteamId")
                         .IsUnique();
@@ -959,6 +1120,17 @@ namespace SavePoint.DAL.Migrations
                     b.Navigation("Platform");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Games.GamePsnTitle", b =>
+                {
+                    b.HasOne("SavePoint.Entities.Games.Game", "Game")
+                        .WithMany("PsnTitles")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Lists.UserList", b =>
                 {
                     b.HasOne("SavePoint.Entities.Users.ApplicationUser", "User")
@@ -1019,6 +1191,35 @@ namespace SavePoint.DAL.Migrations
                     b.Navigation("Game");
                 });
 
+            modelBuilder.Entity("SavePoint.Entities.Psn.PsnLibraryGame", b =>
+                {
+                    b.HasOne("SavePoint.Entities.Games.Game", "Game")
+                        .WithMany()
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SavePoint.Entities.Users.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SavePoint.Entities.Psn.PsnLibraryTitle", b =>
+                {
+                    b.HasOne("SavePoint.Entities.Psn.PsnLibraryGame", "PsnLibraryGame")
+                        .WithMany("Titles")
+                        .HasForeignKey("PsnLibraryGameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PsnLibraryGame");
+                });
+
             modelBuilder.Entity("SavePoint.Entities.Reviews.Review", b =>
                 {
                     b.HasOne("SavePoint.Entities.Games.Game", "Game")
@@ -1072,6 +1273,8 @@ namespace SavePoint.DAL.Migrations
 
                     b.Navigation("Popularities");
 
+                    b.Navigation("PsnTitles");
+
                     b.Navigation("Reviews");
 
                     b.Navigation("UserListItems");
@@ -1092,6 +1295,11 @@ namespace SavePoint.DAL.Migrations
                     b.Navigation("UserListItems");
 
                     b.Navigation("Votes");
+                });
+
+            modelBuilder.Entity("SavePoint.Entities.Psn.PsnLibraryGame", b =>
+                {
+                    b.Navigation("Titles");
                 });
 
             modelBuilder.Entity("SavePoint.Entities.Users.ApplicationUser", b =>

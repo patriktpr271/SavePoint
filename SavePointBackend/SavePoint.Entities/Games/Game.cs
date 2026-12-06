@@ -24,6 +24,7 @@ namespace SavePoint.Entities.Games
 		public ICollection<GameGenre> GameGenres { get; set; } = new List<GameGenre>();
 		public ICollection<GamePlatform> GamePlatforms { get; set; } = new List<GamePlatform>();
 		public ICollection<GameCompany> GameCompanies { get; set; } = new List<GameCompany>();
+		public ICollection<GamePsnTitle> PsnTitles { get; set; } = new List<GamePsnTitle>();
 		public ICollection<Review> Reviews { get; set; } = new List<Review>();
 		public ICollection<UserListItem> UserListItems { get; set; } = new List<UserListItem>();
 		public ICollection<SavePoint.Entities.Popularity.Popularity> Popularities { get; set; } = new List<SavePoint.Entities.Popularity.Popularity>();

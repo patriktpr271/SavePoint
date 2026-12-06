@@ -47,6 +47,9 @@ namespace SavePoint.DAL.Contexts
         // Admin area
         public DbSet<AdminAuditEntry> AdminAuditEntries { get; set; }
         public DbSet<SavePoint.Entities.Steam.SteamLibraryGame> SteamLibraryGames { get; set; }
+        public DbSet<SavePoint.Entities.Psn.PsnLibraryGame> PsnLibraryGames { get; set; }
+        public DbSet<SavePoint.Entities.Psn.PsnLibraryTitle> PsnLibraryTitles { get; set; }
+        public DbSet<GamePsnTitle> GamePsnTitles { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -59,6 +62,10 @@ namespace SavePoint.DAL.Contexts
                 entity.HasIndex(u => new { u.EmailConfirmed, u.CreatedAt });
                 entity.Property(u => u.SteamId).HasMaxLength(20);
                 entity.HasIndex(u => u.SteamId).IsUnique();
+                // Not unique: one PlayStation account may be linked by several SavePoint users.
+                entity.Property(u => u.PsnAccountId).HasMaxLength(32);
+                entity.Property(u => u.PsnOnlineId).HasMaxLength(16);
+                entity.HasIndex(u => u.PsnAccountId);
             });
 
             modelBuilder.Entity<SavePoint.Entities.Steam.SteamLibraryGame>(entity =>
@@ -68,6 +75,39 @@ namespace SavePoint.DAL.Contexts
                 entity.Property(s => s.UserId).IsRequired();
                 entity.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(s => s.Game).WithMany().HasForeignKey(s => s.GameId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Psn.PsnLibraryGame>(entity =>
+            {
+                entity.HasKey(p => p.Id);
+                entity.Property(p => p.UserId).IsRequired();
+                entity.Property(p => p.Name).IsRequired();
+                entity.Property(p => p.NpCommunicationId).HasMaxLength(32);
+                entity.Property(p => p.Platform).HasMaxLength(8);
+                entity.Property(p => p.NpServiceName).HasMaxLength(8);
+                entity.HasIndex(p => new { p.UserId, p.NpCommunicationId })
+                    .IsUnique()
+                    .HasFilter("\"NpCommunicationId\" IS NOT NULL");
+                entity.HasIndex(p => p.GameId);
+                entity.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(p => p.Game).WithMany().HasForeignKey(p => p.GameId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Psn.PsnLibraryTitle>(entity =>
+            {
+                entity.HasKey(t => t.Id);
+                entity.Property(t => t.UserId).IsRequired();
+                entity.Property(t => t.TitleId).HasMaxLength(12).IsRequired();
+                entity.HasIndex(t => new { t.UserId, t.TitleId }).IsUnique();
+                entity.HasOne(t => t.PsnLibraryGame).WithMany(p => p.Titles).HasForeignKey(t => t.PsnLibraryGameId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<GamePsnTitle>(entity =>
+            {
+                entity.HasKey(t => new { t.GameId, t.TitleId });
+                entity.Property(t => t.TitleId).HasMaxLength(12);
+                entity.HasIndex(t => t.TitleId);
+                entity.HasOne(t => t.Game).WithMany(g => g.PsnTitles).HasForeignKey(t => t.GameId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<AdminAuditEntry>(entity =>
