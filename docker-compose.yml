@@ -70,6 +70,7 @@ services:
       IGDB__ClientId: ${IGDB_CLIENT_ID:-}
       IGDB__ClientSecret: ${IGDB_CLIENT_SECRET:-}
       Steam__ApiKey: ${STEAM_API_KEY:-}
+      Psn__Npsso: ${PSN_NPSSO:-}
       Admin__UserName: ${SAVEPOINT_ADMIN_USERNAME:-admin}
       Admin__Email: ${SAVEPOINT_ADMIN_EMAIL:-}
       Admin__Password: ${SAVEPOINT_ADMIN_PASSWORD:-}

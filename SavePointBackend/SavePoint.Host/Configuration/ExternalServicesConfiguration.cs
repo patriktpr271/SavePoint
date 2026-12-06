@@ -1,4 +1,5 @@
 ﻿using IGDB;
+using SavePoint.Host.Services.Psn;
 using SavePoint.Host.Services.Steam;
 
 namespace SavePoint.Host.Configuration
@@ -32,6 +33,16 @@ namespace SavePoint.Host.Configuration
             });
             services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.ISteamStoreClient>(sp => sp.GetRequiredService<SteamClient>());
             services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.ISteamStatsClient>(sp => sp.GetRequiredService<SteamClient>());
+
+            // PlayStation: library import needs the NPSSO cookie of SavePoint's own PSN account (Psn:Npsso). Secret.
+            services.AddSingleton(new PsnOptions { Npsso = configuration["Psn:Npsso"] ?? string.Empty });
+            services.AddSingleton<PsnTokenStore>();
+            services.AddHttpClient<PsnClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(15);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("SavePoint");
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.IPsnClient>(sp => sp.GetRequiredService<PsnClient>());
 
             return services;
         }
