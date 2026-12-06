@@ -72,9 +72,10 @@ New entity `ListReport` (in `SavePoint.Entities/Lists/`), table `ListReports`:
 - Index on `ResolvedAt` (or `(ResolvedAt, UserListId)`) for the queue.
 - Because the reporter FK is NoAction, `AdminService.DeleteAsync` (user delete)
   must remove that user's reports first, as it already does for votes
-  (`RemoveVotesByUserAsync`). `AccountCleanupJob` also deletes users, but only
-  unconfirmed ones, who can't sign in and so can't have filed reports; it needs
-  no change (builder's call, checked against the code).
+  (`RemoveVotesByUserAsync`). `AccountCleanupJob` also deletes users (unconfirmed
+  ones). They normally can't sign in, but can have reported or voted if email
+  confirmation was switched on later, so the job clears votes and reports first
+  too; otherwise one such account would make every run fail at it.
 - EF migration `ListReports`.
 
 ### Reporting (user side)

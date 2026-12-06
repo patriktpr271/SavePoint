@@ -370,6 +370,36 @@ namespace SavePoint.IntegrationTests.Api
             (await users.FindByNameAsync(oldConfirmed)).Should().NotBeNull();
             (await users.FindByNameAsync(newUnconfirmed)).Should().NotBeNull();
         }
+
+        [Fact]
+        public async Task CleanupJob_DeletesAccountThatReportedAndVotedOnAList()
+        {
+            // Possible when confirmation was switched on after this account signed in and used the site.
+            var client = NewClient();
+            var ownerName = NewName();
+            var reporterName = NewName();
+            await RegisterConfirmedAsync(client, ownerName);
+            await RegisterAsync(client, reporterName);
+
+            using var scope = _factory.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var owner = await users.FindByNameAsync(ownerName);
+            var reporter = await users.FindByNameAsync(reporterName);
+            var list = new SavePoint.Entities.Lists.UserList { Id = Guid.NewGuid(), Name = "Reported", UserId = owner!.Id };
+            context.UserLists.Add(list);
+            context.ListReports.Add(new SavePoint.Entities.Lists.ListReport { Id = Guid.NewGuid(), UserListId = list.Id, ReporterUserId = reporter!.Id, Reason = "Spam" });
+            context.UserListVotes.Add(new SavePoint.Entities.Lists.UserListVote { Id = Guid.NewGuid(), UserListId = list.Id, UserId = reporter.Id, IsUpvote = false });
+            await context.SaveChangesAsync();
+            reporter.CreatedAt = DateTime.UtcNow.AddDays(-30);
+            await users.UpdateAsync(reporter);
+            context.ChangeTracker.Clear(); // the job runs in its own scope, with nothing tracked
+
+            await scope.ServiceProvider.GetRequiredService<AccountCleanupJob>().DeleteExpiredUnconfirmedAccountsAsync();
+
+            (await users.FindByNameAsync(reporterName)).Should().BeNull();
+            (await context.ListReports.AnyAsync(r => r.UserListId == list.Id)).Should().BeFalse();
+        }
     }
 
     /// <summary>RFC 6238 code generator, the same thing an authenticator app does.</summary>

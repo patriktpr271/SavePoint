@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Users;
 
 namespace SavePoint.Host.Services
@@ -16,12 +17,15 @@ namespace SavePoint.Host.Services
         private const int BatchSize = 500;
 
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IAdminRepository _adminRepository;
         private readonly IdentityOptions _identityOptions;
         private readonly ILogger<AccountCleanupJob> _logger;
 
-        public AccountCleanupJob(UserManager<ApplicationUser> userManager, IOptions<IdentityOptions> identityOptions, ILogger<AccountCleanupJob> logger)
+        public AccountCleanupJob(UserManager<ApplicationUser> userManager, IAdminRepository adminRepository,
+            IOptions<IdentityOptions> identityOptions, ILogger<AccountCleanupJob> logger)
         {
             _userManager = userManager;
+            _adminRepository = adminRepository;
             _identityOptions = identityOptions.Value;
             _logger = logger;
         }
@@ -44,6 +48,10 @@ namespace SavePoint.Host.Services
             var deleted = 0;
             foreach (var user in expired)
             {
+                // Votes and filed reports don't cascade from the user (see ApplicationDbContext),
+                // and one failing delete would stop every later run at this same user.
+                await _adminRepository.RemoveVotesByUserAsync(user.Id);
+                await _adminRepository.RemoveReportsByUserAsync(user.Id);
                 var result = await _userManager.DeleteAsync(user);
                 if (result.Succeeded)
                     deleted++;
