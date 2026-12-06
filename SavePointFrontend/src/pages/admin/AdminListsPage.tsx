@@ -235,6 +235,7 @@ const AdminListsPage: React.FC = () => {
                             type="button"
                             className="inline-flex items-start gap-1 text-left"
                             aria-expanded={expanded}
+                            aria-label={`${expanded ? 'Hide' : 'Show'} ${l.openReportCount} ${l.openReportCount === 1 ? 'report' : 'reports'} on “${l.name}”`}
                             onClick={() => setExpandedId(expanded ? null : l.id)}
                           >
                             {expanded ? <ChevronDown size={15} className="mt-0.5" aria-hidden="true" /> : <ChevronRight size={15} className="mt-0.5" aria-hidden="true" />}

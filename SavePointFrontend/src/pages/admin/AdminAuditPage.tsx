@@ -63,7 +63,7 @@ const AdminAuditPage: React.FC = () => {
     <section aria-labelledby="audit-heading">
       <h2 id="audit-heading" className="text-xl sm:text-2xl">Audit log</h2>
       <p className="mt-1 text-sm text-muted">
-        Every change made to accounts in the admin area: admin access, suspensions and deletions.
+        Every change made in the admin area: admin access, suspensions, account deletions and list moderation.
       </p>
 
       {data.items.length === 0 ? (
