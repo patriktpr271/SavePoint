@@ -439,35 +439,56 @@ namespace SavePoint.DAL.Repositories
 
 		public async Task<int> AddPsnTitleIdsByExternalIdAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId)
 		{
+			try
+			{
+				return await TryAddPsnTitleIdsAsync(titleIdsByExternalId);
+			}
+			catch (DbUpdateException)
+			{
+				// A concurrent writer inserted the same (GameId, TitleId). Drop what we tracked and re-read once.
+				_context.ChangeTracker.Clear();
+				return await TryAddPsnTitleIdsAsync(titleIdsByExternalId);
+			}
+		}
+
+		private async Task<int> TryAddPsnTitleIdsAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId)
+		{
 			var ids = titleIdsByExternalId.Keys.ToList();
 			var games = await _context.Games
 				.Include(g => g.PsnTitles)
 				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
 				.ToListAsync();
 
-			var added = 0;
-			var now = DateTime.UtcNow;
-			foreach (var game in games)
+			try
 			{
-				var known = game.PsnTitles.Select(t => t.TitleId).ToHashSet();
-				foreach (var titleId in titleIdsByExternalId[game.ExternalId!.Value].Distinct())
+				var added = 0;
+				var now = DateTime.UtcNow;
+				foreach (var game in games)
 				{
-					if (!known.Add(titleId)) continue;
-					game.PsnTitles.Add(new GamePsnTitle { GameId = game.Id, TitleId = titleId });
-					game.UpdatedAt = now;
-					added++;
+					var known = game.PsnTitles.Select(t => t.TitleId).ToHashSet();
+					foreach (var titleId in titleIdsByExternalId[game.ExternalId!.Value].Distinct())
+					{
+						if (!known.Add(titleId)) continue;
+						game.PsnTitles.Add(new GamePsnTitle { GameId = game.Id, TitleId = titleId });
+						game.UpdatedAt = now;
+						added++;
+					}
+				}
+
+				await _context.SaveChangesAsync();
+				return added;
+			}
+			finally
+			{
+				// Loaded only to update (and nothing may stay tracked after a failure); don't keep them around
+				// for the rest of a long job or request.
+				foreach (var game in games)
+				{
+					foreach (var title in game.PsnTitles)
+						_context.Entry(title).State = EntityState.Detached;
+					_context.Entry(game).State = EntityState.Detached;
 				}
 			}
-
-			await _context.SaveChangesAsync();
-			// Loaded only to update; don't keep them around for the rest of a long job or request.
-			foreach (var game in games)
-			{
-				foreach (var title in game.PsnTitles)
-					_context.Entry(title).State = EntityState.Detached;
-				_context.Entry(game).State = EntityState.Detached;
-			}
-			return added;
 		}
 
 		public async Task<Dictionary<string, Guid>> GetIdsByPsnTitleIdsAsync(IEnumerable<string> titleIds)

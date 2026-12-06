@@ -19,6 +19,11 @@ namespace SavePoint.Common.Helpers
             return NonAlphanumeric.Replace(s, " ").Trim();
         }
 
+        private static readonly Regex WholeTitleId = new(@"^(CUSA|PPSA|NPUA|NPEA|NPUB|NPEB|PCSA|PCSE)\d{5}$", RegexOptions.Compiled);
+
+        /// <summary>True if the whole string is a well-formed PSN title id.</summary>
+        public static bool IsTitleId(string? value) => value != null && WholeTitleId.IsMatch(value);
+
         /// <summary>The title id (e.g. CUSA00552) inside a PlayStation Store id like UP9000-CUSA00552_00-THELASTOFUS00000.</summary>
         public static string? TitleIdFromStoreId(string? storeUid)
         {

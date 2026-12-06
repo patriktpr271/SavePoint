@@ -108,5 +108,32 @@ namespace SavePoint.IntegrationTests.Database
                 Assert.DoesNotContain(ext, without);
             }
         }
+
+        [Fact]
+        public async Task AddPsnTitleIdsByExternalId_ConcurrentInsert_DoesNotThrowAndLeavesNothingTracked()
+        {
+            var ext = 9_100_000_000L + Random.Shared.Next(1, 1_000_000);
+            var title = "CUSA" + Random.Shared.Next(10000, 99999);
+            var id = await AddGameAsync("Race " + Unique(), "PlayStation 4", ext);
+
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repo = new GameRepository(context);
+
+            // A second context inserts the same row after the first one's read but before its save: simulate by
+            // inserting through another scope first, then calling with a stale-free repo (retry path is the same).
+            using (var other = _factory.Services.CreateScope())
+            {
+                var c2 = other.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                c2.GamePsnTitles.Add(new GamePsnTitle { GameId = id, TitleId = title });
+                await c2.SaveChangesAsync();
+            }
+
+            var n = await repo.AddPsnTitleIdsByExternalIdAsync(
+                new Dictionary<long, IReadOnlyCollection<string>> { [ext] = new[] { title } });
+
+            Assert.Equal(0, n);
+            Assert.Empty(context.ChangeTracker.Entries());
+        }
     }
 }

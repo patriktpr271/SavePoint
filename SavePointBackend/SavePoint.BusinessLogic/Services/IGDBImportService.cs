@@ -5,6 +5,7 @@ using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Games;
 using SavePoint.Common.Enums;
 using SavePoint.Common.Helpers;
+using SavePoint.BusinessLogic.Services.Psn;
 using SavePoint.Entities.Popularity;
 
 namespace SavePoint.BusinessLogic.Services
@@ -307,57 +308,60 @@ namespace SavePoint.BusinessLogic.Services
 		}
 
 		/// <summary>
-		/// PSN title ids per IGDB game id, from IGDB's external_games on the PlayStation Store source.
-		/// Pass either IGDB game ids or store uids.
+		/// PSN title ids per IGDB game id, from IGDB's external_games on the PlayStation Store source, read page by
+		/// page (a game can have several store rows). Pass either IGDB game ids or store uids.
 		/// </summary>
-		private async Task<Dictionary<long, IReadOnlyCollection<string>>> QueryPsnExternalGamesAsync(string condition, int limit)
+		private async Task<(Dictionary<long, IReadOnlyCollection<string>> TitleIds, int Rows)> QueryPsnExternalGamesAsync(string condition)
 		{
-			var rows = await WithRetry(() => _client.QueryAsync<IGDB.Models.ExternalGame>(
-				IGDBClient.Endpoints.ExternalGames,
-				$"fields game,uid; where external_game_source = {PLAYSTATION_STORE_SOURCE} & {condition}; limit {limit};"
-			));
-
-			var grouped = new Dictionary<long, HashSet<string>>();
-			foreach (var row in rows)
+			var result = await PsnStoreQuery.FetchAllAsync(async offset =>
 			{
-				if (row?.Game?.Id is long gameId && PsnNames.TitleIdFromStoreId(row.Uid) is string titleId)
-				{
-					if (!grouped.TryGetValue(gameId, out var set))
-						grouped[gameId] = set = new HashSet<string>();
-					set.Add(titleId);
-				}
-			}
-			return grouped.ToDictionary(kv => kv.Key, kv => (IReadOnlyCollection<string>)kv.Value);
+				var rows = await WithRetry(() => _client.QueryAsync<IGDB.Models.ExternalGame>(
+					IGDBClient.Endpoints.ExternalGames,
+					$"fields game,uid; where external_game_source = {PLAYSTATION_STORE_SOURCE} & {condition}; sort id asc; limit {PsnStoreQuery.PageSize}; offset {offset};"
+				));
+				return (IReadOnlyList<PsnStoreRow>)rows
+					.Where(r => r?.Game?.Id != null)
+					.Select(r => new PsnStoreRow(r.Game.Id!.Value, r.Uid))
+					.ToList();
+			});
+			if (result.CapHit)
+				Console.WriteLine($"PSN title id lookup hit the {PsnStoreQuery.MaxPages}-page cap; some rows were not read");
+			return (result.TitleIds, result.Rows);
 		}
 
 		public async Task<int> BackfillPsnTitleIdsAsync()
 		{
-			const int idsPerRequest = 500;
+			const int idsPerRequest = 200;
 
 			var externalIds = await _gameRepository.GetExternalIdsWithoutPsnTitlesAsync();
 			Console.WriteLine($"PSN title id backfill: {externalIds.Count} games have none");
 
 			var totalAdded = 0;
+			var gamesWithIds = 0;
+			var totalRows = 0;
 			foreach (var chunk in externalIds.Chunk(idsPerRequest))
 			{
-				var titleIds = await QueryPsnExternalGamesAsync($"game = ({string.Join(",", chunk)})", 500);
+				var (titleIds, rows) = await QueryPsnExternalGamesAsync($"game = ({string.Join(",", chunk)})");
+				totalRows += rows;
+				gamesWithIds += titleIds.Count;
 				if (titleIds.Count > 0)
 					totalAdded += await _gameRepository.AddPsnTitleIdsByExternalIdAsync(titleIds);
 				await Task.Delay(300);
 			}
 
-			Console.WriteLine($"PSN title id backfill: added {totalAdded} title ids");
+			Console.WriteLine($"PSN title id backfill: {gamesWithIds} games got title ids from {totalRows} IGDB rows ({totalAdded} title ids added)");
 			return totalAdded;
 		}
 
 		public async Task<int> LinkPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds)
 		{
 			var totalAdded = 0;
-			foreach (var chunk in titleIds.Distinct().Chunk(100))
+			foreach (var chunk in titleIds.Where(PsnNames.IsTitleId).Distinct().Chunk(100))
 			{
 				// Store uids embed the title id (UP9000-CUSA00552_00-...), so match on a substring.
-				var condition = string.Join(" | ", chunk.Select(id => $"uid ~ *\"{id}\"*"));
-				var found = await QueryPsnExternalGamesAsync($"({condition})", 500);
+				var condition = PsnStoreQuery.UidCondition(chunk);
+				if (condition == null) continue;
+				var (found, _) = await QueryPsnExternalGamesAsync(condition);
 				if (found.Count > 0)
 					totalAdded += await _gameRepository.AddPsnTitleIdsByExternalIdAsync(found);
 			}
