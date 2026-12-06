@@ -31,6 +31,7 @@ namespace SavePoint.BusinessLogic.Services
         private const string JOB_TYPE_FULL_SYNC = "FullDatabaseSync";
         private const string JOB_TYPE_RATING_BACKFILL = "RatingBackfill";
         private const string JOB_TYPE_STEAM_APP_ID_BACKFILL = "SteamAppIdBackfill";
+        private const string JOB_TYPE_PSN_TITLE_ID_BACKFILL = "PsnTitleIdBackfill";
 
         public BackgroundJobService(
             IIGDBImportService importService,
@@ -146,6 +147,23 @@ namespace SavePoint.BusinessLogic.Services
             {
                 _logger.LogInformation("No successful Steam app id backfill yet; enqueueing one");
                 _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillSteamAppIds());
+            }
+
+            // 7. PSN title id backfill (for matching PlayStation library games to the catalogue): same pattern.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-psn-title-id-backfill",
+                "import",
+                service => service.BackfillPsnTitleIds(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastPsnBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_PSN_TITLE_ID_BACKFILL);
+            var psnRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_PSN_TITLE_ID_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastPsnBackfill == null && !psnRecentlyStarted)
+            {
+                _logger.LogInformation("No successful PSN title id backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillPsnTitleIds());
             }
 
             _logger.LogInformation("Recurring jobs setup completed successfully");
@@ -402,6 +420,35 @@ namespace SavePoint.BusinessLogic.Services
             {
                 await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
                 _logger.LogError(ex, "Steam app id backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: stores PSN title ids on catalogue games from IGDB's PlayStation Store entries.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill PSN title ids")]
+        public async Task BackfillPsnTitleIds()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_PSN_TITLE_ID_BACKFILL);
+            try
+            {
+                var added = 0;
+                await ExecuteImportStep(jobRun, "PSN title id backfill",
+                    async () => { added = await _importService.BackfillPsnTitleIdsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { PsnTitleIdsAdded = added });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("PSN title id backfill job {JobId} added {Count} title ids", jobRun.Id, added);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "PSN title id backfill job {JobId} failed", jobRun.Id);
                 throw;
             }
         }

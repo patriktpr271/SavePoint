@@ -33,6 +33,12 @@ namespace SavePoint.BusinessLogic.Services
 		/// <summary>IGDB's external_game_source id for Steam.</summary>
 		private const int STEAM_SOURCE = 1;
 
+		/// <summary>
+		/// IGDB's external_game_source id for "PlayStation Store US" (the only PlayStation Store source in IGDB's
+		/// documented external game sources). Its uids look like UP9000-CUSA00552_00-THELASTOFUS00000.
+		/// </summary>
+		private const int PLAYSTATION_STORE_SOURCE = 36;
+
 		/// <summary>Genres, platforms and companies keyed by IGDB id, for linking imported games to them.</summary>
 		private sealed record ReferenceData(
 			IReadOnlyDictionary<long, Guid> GenreIds,
@@ -298,6 +304,64 @@ namespace SavePoint.BusinessLogic.Services
 					totalUpdated += await _gameRepository.SetSteamAppIdsByExternalIdAsync(appIds);
 			}
 			return totalUpdated;
+		}
+
+		/// <summary>
+		/// PSN title ids per IGDB game id, from IGDB's external_games on the PlayStation Store source.
+		/// Pass either IGDB game ids or store uids.
+		/// </summary>
+		private async Task<Dictionary<long, IReadOnlyCollection<string>>> QueryPsnExternalGamesAsync(string condition, int limit)
+		{
+			var rows = await WithRetry(() => _client.QueryAsync<IGDB.Models.ExternalGame>(
+				IGDBClient.Endpoints.ExternalGames,
+				$"fields game,uid; where external_game_source = {PLAYSTATION_STORE_SOURCE} & {condition}; limit {limit};"
+			));
+
+			var grouped = new Dictionary<long, HashSet<string>>();
+			foreach (var row in rows)
+			{
+				if (row?.Game?.Id is long gameId && PsnNames.TitleIdFromStoreId(row.Uid) is string titleId)
+				{
+					if (!grouped.TryGetValue(gameId, out var set))
+						grouped[gameId] = set = new HashSet<string>();
+					set.Add(titleId);
+				}
+			}
+			return grouped.ToDictionary(kv => kv.Key, kv => (IReadOnlyCollection<string>)kv.Value);
+		}
+
+		public async Task<int> BackfillPsnTitleIdsAsync()
+		{
+			const int idsPerRequest = 500;
+
+			var externalIds = await _gameRepository.GetExternalIdsWithoutPsnTitlesAsync();
+			Console.WriteLine($"PSN title id backfill: {externalIds.Count} games have none");
+
+			var totalAdded = 0;
+			foreach (var chunk in externalIds.Chunk(idsPerRequest))
+			{
+				var titleIds = await QueryPsnExternalGamesAsync($"game = ({string.Join(",", chunk)})", 500);
+				if (titleIds.Count > 0)
+					totalAdded += await _gameRepository.AddPsnTitleIdsByExternalIdAsync(titleIds);
+				await Task.Delay(300);
+			}
+
+			Console.WriteLine($"PSN title id backfill: added {totalAdded} title ids");
+			return totalAdded;
+		}
+
+		public async Task<int> LinkPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds)
+		{
+			var totalAdded = 0;
+			foreach (var chunk in titleIds.Distinct().Chunk(100))
+			{
+				// Store uids embed the title id (UP9000-CUSA00552_00-...), so match on a substring.
+				var condition = string.Join(" | ", chunk.Select(id => $"uid ~ *\"{id}\"*"));
+				var found = await QueryPsnExternalGamesAsync($"({condition})", 500);
+				if (found.Count > 0)
+					totalAdded += await _gameRepository.AddPsnTitleIdsByExternalIdAsync(found);
+			}
+			return totalAdded;
 		}
 
 		public async Task<int> ImportGamesBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds)

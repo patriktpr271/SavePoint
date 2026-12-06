@@ -52,5 +52,17 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// mainstream filter (someone owns them), and stores the app id on ones that are. Returns games added.
 		/// </summary>
 		Task<int> ImportGamesBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds);
+
+		/// <summary>
+		/// Stores PSN title ids on games that have none, from IGDB's PlayStation Store external games.
+		/// Returns the number of title ids added.
+		/// </summary>
+		Task<int> BackfillPsnTitleIdsAsync();
+
+		/// <summary>
+		/// Looks up the given PSN title ids on IGDB and stores them on the matching games in the database.
+		/// Used by the PlayStation library import for games the backfill hasn't reached. Returns title ids added.
+		/// </summary>
+		Task<int> LinkPsnTitleIdsAsync(IReadOnlyCollection<string> titleIds);
 	}
 }

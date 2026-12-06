@@ -58,5 +58,20 @@ namespace SavePoint.DAL.Repositories.Interfaces
 
 		/// <summary>Internal ids of games with any of the given Steam app ids, keyed by app id (first match wins).</summary>
 		Task<Dictionary<int, Guid>> GetIdsBySteamAppIdsAsync(IEnumerable<int> steamAppIds);
+
+		/// <summary>IGDB ids of all games that have no PSN title ids stored yet.</summary>
+		Task<List<long>> GetExternalIdsWithoutPsnTitlesAsync();
+
+		/// <summary>Adds PSN title ids to the games with the given IGDB ids, skipping ones already stored. Returns the number of title ids added.</summary>
+		Task<int> AddPsnTitleIdsByExternalIdAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId);
+
+		/// <summary>Internal ids of games with any of the given PSN title ids, keyed by title id (first match wins).</summary>
+		Task<Dictionary<string, Guid>> GetIdsByPsnTitleIdsAsync(IEnumerable<string> titleIds);
+
+		/// <summary>
+		/// Internal ids of PlayStation games (a platform named PlayStation* or PS Vita) keyed by PsnNames.Normalise(name),
+		/// for the given normalised names. A name shared by several such games is left out.
+		/// </summary>
+		Task<Dictionary<string, Guid>> GetPlayStationIdsByNormalisedNameAsync(IEnumerable<string> normalisedNames);
 	}
 }

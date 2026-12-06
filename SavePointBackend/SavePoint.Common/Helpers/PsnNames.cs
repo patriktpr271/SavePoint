@@ -1,0 +1,30 @@
+using System.Text.RegularExpressions;
+
+namespace SavePoint.Common.Helpers
+{
+    /// <summary>Helpers for matching PlayStation Network titles to catalogue games.</summary>
+    public static class PsnNames
+    {
+        private static readonly Regex TitleIdPattern = new(@"(CUSA|PPSA|NPUA|NPEA|NPUB|NPEB|PCSA|PCSE)\d{5}", RegexOptions.Compiled);
+        private static readonly Regex PlatformSuffix = new(@"(\s\(ps[45]\)|\s-\sps4\s&\sps5|\sps4\s&\sps5|\sps[45])$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex NonAlphanumeric = new(@"[^\p{L}\p{N}]+", RegexOptions.Compiled);
+
+        /// <summary>A comparison key: case, trademark signs, apostrophe style, platform suffix and punctuation ignored.</summary>
+        public static string Normalise(string name)
+        {
+            var s = name.ToLowerInvariant()
+                .Replace("™", "").Replace("®", "").Replace("©", "")
+                .Replace('’', '\'');
+            s = PlatformSuffix.Replace(s.TrimEnd(), "");
+            return NonAlphanumeric.Replace(s, " ").Trim();
+        }
+
+        /// <summary>The title id (e.g. CUSA00552) inside a PlayStation Store id like UP9000-CUSA00552_00-THELASTOFUS00000.</summary>
+        public static string? TitleIdFromStoreId(string? storeUid)
+        {
+            if (string.IsNullOrEmpty(storeUid)) return null;
+            var match = TitleIdPattern.Match(storeUid);
+            return match.Success ? match.Value : null;
+        }
+    }
+}

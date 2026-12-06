@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using SavePoint.Common.Helpers;
 using SavePoint.DAL.Contexts;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Common;
@@ -426,6 +427,77 @@ namespace SavePoint.DAL.Repositories
 			return rows
 				.GroupBy(r => r.AppId)
 				.ToDictionary(grp => grp.Key, grp => grp.First().Id);
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutPsnTitlesAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && !g.PsnTitles.Any())
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> AddPsnTitleIdsByExternalIdAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId)
+		{
+			var ids = titleIdsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Include(g => g.PsnTitles)
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			var added = 0;
+			var now = DateTime.UtcNow;
+			foreach (var game in games)
+			{
+				var known = game.PsnTitles.Select(t => t.TitleId).ToHashSet();
+				foreach (var titleId in titleIdsByExternalId[game.ExternalId!.Value].Distinct())
+				{
+					if (!known.Add(titleId)) continue;
+					game.PsnTitles.Add(new GamePsnTitle { GameId = game.Id, TitleId = titleId });
+					game.UpdatedAt = now;
+					added++;
+				}
+			}
+
+			await _context.SaveChangesAsync();
+			// Loaded only to update; don't keep them around for the rest of a long job or request.
+			foreach (var game in games)
+			{
+				foreach (var title in game.PsnTitles)
+					_context.Entry(title).State = EntityState.Detached;
+				_context.Entry(game).State = EntityState.Detached;
+			}
+			return added;
+		}
+
+		public async Task<Dictionary<string, Guid>> GetIdsByPsnTitleIdsAsync(IEnumerable<string> titleIds)
+		{
+			var ids = titleIds.Distinct().ToList();
+			var rows = await _context.GamePsnTitles
+				.AsNoTracking()
+				.Where(t => ids.Contains(t.TitleId))
+				.Select(t => new { t.TitleId, t.GameId })
+				.ToListAsync();
+
+			return rows
+				.GroupBy(r => r.TitleId)
+				.ToDictionary(grp => grp.Key, grp => grp.First().GameId);
+		}
+
+		public async Task<Dictionary<string, Guid>> GetPlayStationIdsByNormalisedNameAsync(IEnumerable<string> normalisedNames)
+		{
+			var wanted = normalisedNames.ToHashSet();
+			// Narrow to PlayStation games in SQL; the name normalisation happens in memory.
+			var games = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.GamePlatforms.Any(gp => gp.Platform.Name.Contains("PlayStation") || gp.Platform.Name == "PS Vita"))
+				.Select(g => new { g.Id, g.Name })
+				.ToListAsync();
+
+			return games
+				.GroupBy(g => PsnNames.Normalise(g.Name))
+				.Where(grp => wanted.Contains(grp.Key) && grp.Count() == 1)
+				.ToDictionary(grp => grp.Key, grp => grp.Single().Id);
 		}
 
 		public async Task<Game?> GetByExternalIdAsync(long? externalId)
