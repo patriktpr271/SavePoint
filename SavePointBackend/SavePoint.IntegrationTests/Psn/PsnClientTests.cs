@@ -354,8 +354,7 @@ namespace SavePoint.IntegrationTests.Psn
                 }
                 if (r.RequestUri.AbsoluteUri.Contains("/oauth/token"))
                 {
-                    // The refresh grant is the only token request whose body we can't see here, so tell them apart by call order:
-                    // 1st = code exchange, 2nd = refresh (rejected), 3rd = code exchange again.
+                    // By call order: 1st = code exchange, 2nd = refresh grant (rejected), 3rd = code exchange again.
                     return ++tokens == 2 ? Json("{}", HttpStatusCode.BadRequest) : CountedToken(tokens);
                 }
                 return ++apiCalls == 1
@@ -372,6 +371,62 @@ namespace SavePoint.IntegrationTests.Psn
             handler.Bodies.Should().Contain(b => b.Contains("grant_type=refresh_token"));
             handler.Requests.Last().Headers.Authorization!.Parameter.Should().Be("access-3");
             log.Text.ToString().Should().NotContain("renew PSN_NPSSO");
+        }
+
+        [Fact]
+        public async Task FindProfile_WithoutOnlineId_IsUnavailable()
+        {
+            var (client, _, _) = Create(_ => Json("""{"profile":{"accountId":"123","avatarUrls":[]}}"""));
+
+            (await client.FindProfileAsync("hakoom")).Status.Should().Be(PsnStatus.Unavailable);
+        }
+
+        [Fact]
+        public async Task PlayedTitles_ItemWithoutId_IsSkipped()
+        {
+            var (client, _, _) = Create(_ => Json("""
+                {"titles":[
+                  {"name":"No id","category":"ps4_game","playDuration":"PT1H"},
+                  {"titleId":"CUSA1_00","name":"Has id","category":"ps4_game","playDuration":"PT1H"}
+                ],"totalItemCount":2}
+                """));
+
+            var result = await client.GetPlayedTitlesAsync("123");
+
+            result.Status.Should().Be(PsnStatus.Ok);
+            result.Value!.Select(t => t.Name).Should().Equal("Has id");
+        }
+
+        [Fact]
+        public async Task Refresh_WithoutRefreshExpiry_KeepsPreviousExpiry()
+        {
+            var tokens = 0;
+            var handler = new FakeHandler(r =>
+            {
+                var url = r.RequestUri!.AbsoluteUri;
+                if (url.Contains("/oauth/authorize"))
+                {
+                    var resp = new HttpResponseMessage(HttpStatusCode.Found);
+                    resp.Headers.TryAddWithoutValidation("Location", "com.scee.psxandroid.scecompcall://redirect/?code=v3.fakecode");
+                    return resp;
+                }
+                if (url.Contains("/oauth/token"))
+                {
+                    // expires_in 1 means the access token is always treated as expired (60 s safety margin).
+                    return ++tokens == 1
+                        ? Json("""{"access_token":"access-1","expires_in":1,"refresh_token":"refresh-1","refresh_token_expires_in":5184000}""")
+                        : Json($$"""{"access_token":"access-{{tokens}}","expires_in":1}""");
+                }
+                return Json("""{"trophyLevel":"1","progress":0,"tier":1,"earnedTrophies":{"bronze":0,"silver":0,"gold":0,"platinum":0}}""");
+            });
+            var client = new PsnClient(new HttpClient(handler), new PsnOptions { Npsso = FakeNpsso }, new CapturingLogger(), new PsnTokenStore());
+
+            for (var i = 0; i < 3; i++)
+                (await client.GetTrophySummaryAsync("123")).Status.Should().Be(PsnStatus.Ok);
+
+            // Call 1: NPSSO exchange. Calls 2 and 3: refresh grant, even after a refresh answer without refresh_token_expires_in.
+            handler.Count("/oauth/authorize").Should().Be(1);
+            handler.Bodies.Count(b => b.Contains("grant_type=refresh_token")).Should().Be(2);
         }
     }
 }
