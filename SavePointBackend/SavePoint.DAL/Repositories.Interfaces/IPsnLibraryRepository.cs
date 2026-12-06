@@ -17,8 +17,8 @@ namespace SavePoint.DAL.Repositories.Interfaces
         /// <summary>The user's rows with their game and titles.</summary>
         Task<List<PsnLibraryGame>> GetForUserAsync(string userId);
 
-        /// <summary>Upserts rows by NpCommunicationId, else by any TitleId; deletes rows not present. One transaction.</summary>
-        Task ReplaceForUserAsync(string userId, IReadOnlyCollection<PsnLibraryGame> rows);
+        /// <summary>Only while the user is still linked to accountId (checked in the transaction; false and nothing written otherwise). Upserts rows by NpCommunicationId, else by any TitleId; deletes rows not present. One transaction.</summary>
+        Task<bool> ReplaceForUserAsync(string userId, string accountId, IReadOnlyCollection<PsnLibraryGame> rows);
 
         Task DeleteForUserAsync(string userId);
 

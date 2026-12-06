@@ -28,10 +28,23 @@ namespace SavePoint.IntegrationTests.Database
         {
             using var scope = _factory.Services.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var user = NewUser();
+            var user = NewUser("acc");
             context.Users.Add(user);
             await context.SaveChangesAsync();
             return user.Id;
+        }
+
+        [Fact]
+        public async Task Replace_WithMismatchedAccount_WritesNothing()
+        {
+            var userId = await CreateUserAsync();
+
+            using var scope = _factory.Services.CreateScope();
+            var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var written = await repo.ReplaceForUserAsync(userId, "someone-else", new[] { Row("A", "NPWR1", "CUSA10") });
+
+            written.Should().BeFalse();
+            (await repo.GetForUserAsync(userId)).Should().BeEmpty();
         }
 
         [Fact]
@@ -42,7 +55,7 @@ namespace SavePoint.IntegrationTests.Database
             using (var scope = _factory.Services.CreateScope())
             {
                 var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
-                await repo.ReplaceForUserAsync(userId, new[] { Row("A", "NPWR1", "CUSA10"), Row("B", null, "CUSA1") });
+                await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("A", "NPWR1", "CUSA10"), Row("B", null, "CUSA1") });
             }
 
             List<PsnLibraryGame> first;
@@ -59,7 +72,7 @@ namespace SavePoint.IntegrationTests.Database
             using (var scope = _factory.Services.CreateScope())
             {
                 var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
-                await repo.ReplaceForUserAsync(userId, new[] { updated, Row("C", "NPWR3", "CUSA3") });
+                await repo.ReplaceForUserAsync(userId, "acc", new[] { updated, Row("C", "NPWR3", "CUSA3") });
             }
 
             using (var scope = _factory.Services.CreateScope())
@@ -84,9 +97,9 @@ namespace SavePoint.IntegrationTests.Database
             using var scope = _factory.Services.CreateScope();
             var repo = new PsnLibraryRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
 
-            await repo.ReplaceForUserAsync(userId, new[] { Row("B", null, "CUSA1") });
+            await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("B", null, "CUSA1") });
             var id = (await repo.GetForUserAsync(userId)).Single().Id;
-            await repo.ReplaceForUserAsync(userId, new[] { Row("B renamed", null, "CUSA1", "CUSA2") });
+            await repo.ReplaceForUserAsync(userId, "acc", new[] { Row("B renamed", null, "CUSA1", "CUSA2") });
 
             var rows = await repo.GetForUserAsync(userId);
             rows.Should().ContainSingle().Which.Id.Should().Be(id);
@@ -107,7 +120,7 @@ namespace SavePoint.IntegrationTests.Database
                 await context.SaveChangesAsync();
                 var row = Row("Matched", "NPWR9", "CUSA9");
                 row.GameId = game.Id;
-                await new PsnLibraryRepository(context).ReplaceForUserAsync(userId, new[] { row });
+                await new PsnLibraryRepository(context).ReplaceForUserAsync(userId, "acc", new[] { row });
             }
 
             using (var scope = _factory.Services.CreateScope())

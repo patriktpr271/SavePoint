@@ -21,9 +21,13 @@ namespace SavePoint.DAL.Repositories
                 .ToListAsync();
         }
 
-        public async Task ReplaceForUserAsync(string userId, IReadOnlyCollection<PsnLibraryGame> rows)
+        public async Task<bool> ReplaceForUserAsync(string userId, string accountId, IReadOnlyCollection<PsnLibraryGame> rows)
         {
             await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // Unlinked or relinked to another account since the import read from Sony: write nothing.
+            if (!await _context.Users.AnyAsync(u => u.Id == userId && u.PsnAccountId == accountId))
+                return false;
 
             var existing = await _context.PsnLibraryGames
                 .Include(p => p.Titles)
@@ -113,6 +117,7 @@ namespace SavePoint.DAL.Repositories
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
             _context.ChangeTracker.Clear();
+            return true;
         }
 
         public async Task DeleteForUserAsync(string userId)

@@ -44,9 +44,9 @@ namespace SavePoint.BusinessLogic.Services
         {
             var link = await _library.GetStatusAsync(userId);
             if (link == null)
-                return new PsnStatusDto();
+                return new PsnStatusDto { ImportAvailable = _client.Available };
 
-            var cards = await GetLibraryAsync(userId);
+            var cards = await LoadCardsAsync(userId);
             return new PsnStatusDto
             {
                 Linked = true,
@@ -56,7 +56,7 @@ namespace SavePoint.BusinessLogic.Services
                 TrophiesVisible = link.TrophiesVisible,
                 HistoryVisible = link.HistoryVisible,
                 LastImportAt = link.LastImportAt,
-                ImportAvailable = _client.Available && !IsCoolingDown(link.LastImportAt),
+                ImportAvailable = _client.Available,
                 Games = cards.Count,
                 InCatalogue = cards.Count(c => c.GameId != null),
             };
@@ -101,6 +101,7 @@ namespace SavePoint.BusinessLogic.Services
             await _library.SetLinkAsync(userId, new PsnUserLink(found.AccountId, found.OnlineId, found.AvatarUrl, null,
                 trophiesVisible, historyVisible, summaryJson));
             _jobs.Enqueue<IPsnLibraryService>(s => s.ImportAsync(userId));
+            MarkImportRequested(userId);
             return PsnLinkOutcome.Linked;
         }
 
@@ -114,14 +115,17 @@ namespace SavePoint.BusinessLogic.Services
         public async Task<bool> RequestImportAsync(string userId)
         {
             var link = await _library.GetLinkAsync(userId);
-            if (link.AccountId == null || IsCoolingDown(link.LastImportAt))
+            if (link.AccountId == null || IsCoolingDown(link.LastImportAt) || _cache.TryGetValue(RequestKey(userId), out _))
                 return false;
             _jobs.Enqueue<IPsnLibraryService>(s => s.ImportAsync(userId));
+            MarkImportRequested(userId);
             return true;
         }
 
         public async Task ImportAsync(string userId)
         {
+            if (!_client.Available)
+                return;
             var link = await _library.GetLinkAsync(userId);
             if (link.AccountId == null)
                 return;
@@ -156,18 +160,22 @@ namespace SavePoint.BusinessLogic.Services
                 ? JsonSerializer.Serialize(summary.Value, Json)
                 : null;
 
-            // Unlinked or linked to another account while we were reading from Sony: write nothing.
-            var current = await _library.GetLinkAsync(userId);
-            if (current.AccountId != accountId)
+            // Unlinked or relinked meanwhile: the repository checks the account inside its transaction and writes nothing.
+            if (!await _library.ReplaceForUserAsync(userId, accountId, rows))
                 return;
-
-            await _library.ReplaceForUserAsync(userId, rows);
             await _library.SetImportResultAsync(userId, accountId, DateTime.UtcNow, trophiesVisible, historyVisible, summaryJson);
             _logger.LogInformation("PlayStation import for {UserId}: {Rows} rows, {Matched} matched to the catalogue",
                 userId, rows.Count, rows.Count(r => r.GameId != null));
         }
 
         public async Task<List<PsnLibraryCardDto>> GetLibraryAsync(string userId)
+        {
+            if ((await _library.GetLinkAsync(userId)).AccountId == null)
+                return new List<PsnLibraryCardDto>();
+            return await LoadCardsAsync(userId);
+        }
+
+        private async Task<List<PsnLibraryCardDto>> LoadCardsAsync(string userId)
         {
             var rows = await _library.GetForUserAsync(userId);
             return PsnLibraryCards.Group(rows, g => g.ToCardDto());
@@ -187,7 +195,7 @@ namespace SavePoint.BusinessLogic.Services
                 .Where(r => r.NpCommunicationId != null)
                 .OrderBy(r => { var i = Array.IndexOf(PlatformOrder, r.Platform); return i < 0 ? int.MaxValue : i; }))
             {
-                var key = $"psn:{userId}:{row.NpCommunicationId}";
+                var key = $"psn:{userId}:{link.AccountId}:{row.NpCommunicationId}";
                 if (!_cache.TryGetValue(key, out IReadOnlyList<PsnTrophy>? trophies) || trophies == null)
                 {
                     var result = await _client.GetTitleTrophiesAsync(link.AccountId, row.NpCommunicationId!, row.NpServiceName ?? "trophy", ct);
@@ -206,6 +214,10 @@ namespace SavePoint.BusinessLogic.Services
         }
 
         // ---- helpers ----
+
+        private static string RequestKey(string userId) => $"psn:import-requested:{userId}";
+
+        private void MarkImportRequested(string userId) => _cache.Set(RequestKey(userId), true, ImportCooldown);
 
         private static bool IsFailure(PsnStatus status) => status is PsnStatus.Unavailable or PsnStatus.RateLimited;
 

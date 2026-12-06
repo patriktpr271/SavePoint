@@ -30,9 +30,9 @@ namespace SavePoint.Tests.Services
             _service = new PsnLibraryService(_client.Object, _library.Object, _games.Object, _igdb.Object, _jobs.Object,
                 new MemoryCache(new MemoryCacheOptions()), NullLogger<PsnLibraryService>.Instance);
             _client.SetupGet(c => c.Available).Returns(true);
-            _library.Setup(r => r.ReplaceForUserAsync("u1", It.IsAny<IReadOnlyCollection<PsnLibraryGame>>()))
-                .Callback((string _, IReadOnlyCollection<PsnLibraryGame> rows) => _replaced = rows.ToList())
-                .Returns(Task.CompletedTask);
+            _library.Setup(r => r.ReplaceForUserAsync("u1", It.IsAny<string>(), It.IsAny<IReadOnlyCollection<PsnLibraryGame>>()))
+                .Callback((string _, string _, IReadOnlyCollection<PsnLibraryGame> rows) => _replaced = rows.ToList())
+                .ReturnsAsync(true);
             _library.Setup(r => r.SetImportResultAsync("u1", It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<string?>()))
                 .ReturnsAsync(true);
             _games.Setup(g => g.GetIdsByPsnTitleIdsAsync(It.IsAny<IEnumerable<string>>())).ReturnsAsync(new Dictionary<string, Guid>());
@@ -167,20 +167,18 @@ namespace SavePoint.Tests.Services
             var act = () => _service.ImportAsync("u1");
 
             await act.Should().ThrowAsync<InvalidOperationException>();
-            _library.Verify(r => r.ReplaceForUserAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<PsnLibraryGame>>()), Times.Never);
+            _library.Verify(r => r.ReplaceForUserAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyCollection<PsnLibraryGame>>()), Times.Never);
         }
 
         [Fact]
         public async Task Import_UnlinkedMeanwhile_WritesNothing()
         {
             SetupLookup(PsnStatus.Ok, PsnStatus.Ok);
-            _library.SetupSequence(r => r.GetLinkAsync("u1"))
-                .ReturnsAsync(("acc1", (DateTime?)null))
-                .ReturnsAsync(((string?)null, (DateTime?)null));
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+            _library.Setup(r => r.ReplaceForUserAsync("u1", "acc1", It.IsAny<IReadOnlyCollection<PsnLibraryGame>>())).ReturnsAsync(false);
 
             await _service.ImportAsync("u1");
 
-            _library.Verify(r => r.ReplaceForUserAsync(It.IsAny<string>(), It.IsAny<IReadOnlyCollection<PsnLibraryGame>>()), Times.Never);
             _library.Verify(r => r.SetImportResultAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<string?>()), Times.Never);
         }
 
@@ -192,6 +190,81 @@ namespace SavePoint.Tests.Services
             await _service.ImportAsync("u1");
 
             _client.Verify(c => c.GetTrophyTitlesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task Import_PsnNotConfigured_DoesNothing()
+        {
+            _client.SetupGet(c => c.Available).Returns(false);
+
+            await _service.ImportAsync("u1");
+
+            _client.Verify(c => c.GetTrophyTitlesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+            _library.Verify(r => r.GetLinkAsync(It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RequestImport_TwiceBackToBack_SecondIsRefused()
+        {
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+
+            (await _service.RequestImportAsync("u1")).Should().BeTrue();
+            (await _service.RequestImportAsync("u1")).Should().BeFalse();
+            VerifyImportQueued(Times.Once());
+        }
+
+        [Fact]
+        public async Task RequestImport_AfterLink_IsRefused()
+        {
+            SetupLookup(PsnStatus.Ok, PsnStatus.Ok);
+            await _service.LinkAsync("u1", "some_user");
+            _library.Setup(r => r.GetLinkAsync("u1")).ReturnsAsync(("acc1", (DateTime?)null));
+
+            (await _service.RequestImportAsync("u1")).Should().BeFalse();
+        }
+
+        [Fact]
+        public async Task Status_NotLinked_ReportsImportConfigured()
+        {
+            var status = await _service.GetStatusAsync("u1");
+
+            status.Linked.Should().BeFalse();
+            status.ImportAvailable.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task Status_LinkedWithinCooldown_StillReportsImportConfigured()
+        {
+            _library.Setup(r => r.GetStatusAsync("u1")).ReturnsAsync(new PsnUserLink("acc1", "Some_User", null, DateTime.UtcNow.AddMinutes(-1), true, true, null));
+            _library.Setup(r => r.GetForUserAsync("u1")).ReturnsAsync(new List<PsnLibraryGame>());
+
+            var status = await _service.GetStatusAsync("u1");
+
+            status.Linked.Should().BeTrue();
+            status.ImportAvailable.Should().BeTrue();
+        }
+
+        [Fact]
+        public async Task Library_NotLinked_IsEmpty()
+        {
+            (await _service.GetLibraryAsync("u1")).Should().BeEmpty();
+            _library.Verify(r => r.GetForUserAsync(It.IsAny<string>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task GameTrophies_FailedList_IsNotCached()
+        {
+            SetupGameRows(("NPWR5_00", "PS5"));
+            _client.SetupSequence(c => c.GetTitleTrophiesAsync("acc1", "NPWR5_00", "trophy", It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Status<IReadOnlyList<PsnTrophy>>(PsnStatus.Unavailable))
+                .ReturnsAsync(Ok<IReadOnlyList<PsnTrophy>>(new[] { Trophy(1, "A", true, DateTime.UtcNow) }));
+
+            var first = await _service.GetGameTrophiesAsync("u1", _gameId);
+            var second = await _service.GetGameTrophiesAsync("u1", _gameId);
+
+            first.Lists.Single().Unavailable.Should().BeTrue();
+            second.Lists.Single().Unavailable.Should().BeFalse();
+            _client.Verify(c => c.GetTitleTrophiesAsync("acc1", "NPWR5_00", "trophy", It.IsAny<CancellationToken>()), Times.Exactly(2));
         }
 
         // ---- Game trophies ----
