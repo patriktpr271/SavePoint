@@ -15,7 +15,9 @@ where possible, and can open a game to see its trophy list.
 
 ## Goals
 
-- New "PlayStation" tab (route `/playstation`, nav link next to "Steam library", signed-in users only).
+- New "PlayStation" tab (route `/playstation`, nav link next to "Steam library"). Added 2026-12-06: the
+  "Steam library" and "PlayStation" tabs are visible to signed-out visitors too, showing the blurred teaser
+  with a "Sign in to connect" button; linking and every `api/steam` / `api/psn` call still require sign-in.
 - Link by PSN online ID (no Sony sign-in for users; Sony offers none to third parties).
 - Trophy profile: avatar, online ID, trophy level, platinum/gold/silver/bronze counts.
 - Games: every game with trophies, plus played PS4/PS5 games without trophies; trophy %, platinum earned,
