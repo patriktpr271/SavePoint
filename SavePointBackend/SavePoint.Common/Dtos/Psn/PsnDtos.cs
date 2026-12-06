@@ -79,6 +79,11 @@ namespace SavePoint.Common.Dtos.Psn
         public int InCatalogue { get; set; }
     }
 
+    public class PsnLinkRequestDto
+    {
+        public string OnlineId { get; set; } = string.Empty;
+    }
+
     public class PsnTrophyListDto
     {
         public string Platform { get; set; } = string.Empty;
