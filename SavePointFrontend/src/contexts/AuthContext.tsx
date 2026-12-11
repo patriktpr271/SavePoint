@@ -11,6 +11,8 @@ interface User {
   signedInWithTwoFactor?: boolean;
   /** Admin account whose current sign-in didn't use two-step sign-in: the admin area stays closed. */
   adminNeedsTwoFactor?: boolean;
+  /** Opted in to adult games (off by default). */
+  showAdultGames?: boolean;
 }
 
 export interface AuthContextType {

@@ -36,7 +36,7 @@ const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false, playAppId, d
         onClick={open}
         aria-label={`${game.name}, ${year}, ${rating === 'N/A' ? 'not rated' : `rated ${rating} out of 10`}${
           status === 'want' ? ', in your Want to play list' : status === 'finished' ? ', finished' : ''
-        }`}
+        }${game.isAdult ? ', adult content' : ''}`}
       >
         <div className="relative">
           <div className="relative aspect-[3/4] overflow-hidden rounded-[3px] bg-base-300 ring-1 ring-black/10 transition-transform duration-150 group-hover:-translate-y-0.5 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-info">
@@ -47,6 +47,11 @@ const GameCard: React.FC<GameCardProps> = ({ game, onShelf = false, playAppId, d
               className="h-full w-full object-cover"
               onError={handleCoverError}
             />
+            {game.isAdult && (
+              <span className="absolute right-0 top-0 bg-error px-1.5 py-0.5 text-[11px] font-semibold text-error-content" title="Adult content">
+                18+
+              </span>
+            )}
             {status === 'finished' && (
               <span className="absolute bottom-0 left-0 flex items-center gap-1 bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-accent-content" aria-hidden="true">
                 <Check size={12} strokeWidth={3} /> Finished
