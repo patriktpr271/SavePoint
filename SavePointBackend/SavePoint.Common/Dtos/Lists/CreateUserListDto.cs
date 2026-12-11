@@ -11,6 +11,6 @@ namespace SavePoint.Common.Dtos.Lists
 		[StringLength(500)]
 		public string Description { get; set; } = string.Empty;
 
-		public bool IsPublic { get; set; } = true;
+		public bool IsPublic { get; set; } = false;
 	}
 }

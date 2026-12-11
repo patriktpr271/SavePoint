@@ -17,7 +17,7 @@ namespace SavePoint.Tests.Services
 
         public UserListServiceTests()
         {
-            _service = new UserListService(_lists.Object, _games.Object, new Mock<IListReportRepository>().Object);
+            _service = new UserListService(_lists.Object, _games.Object, new Mock<IListReportRepository>().Object, TestModeration.AllowAll);
         }
 
         private UserList GivenList(bool isPublic, string owner = "owner")

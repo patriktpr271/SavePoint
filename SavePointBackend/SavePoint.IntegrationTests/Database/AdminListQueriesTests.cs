@@ -180,6 +180,50 @@ namespace SavePoint.IntegrationTests.Database
         }
 
         [Fact]
+        public async Task Flagged_ReturnsOnlyFlagged_WithReason_AndClearRemovesIt()
+        {
+            var owner = await UserAsync();
+            var flagged = await ListAsync(owner.Id, "Flagged");
+            var clean = await ListAsync(owner.Id, "Clean");
+
+            var (scope, context, repo) = Open();
+            using (scope)
+            {
+                var lists = new UserListRepository(context);
+                await lists.SetModerationResultAsync(flagged, "name: hate", DateTime.UtcNow);
+                await lists.SetModerationResultAsync(clean, null, DateTime.UtcNow);
+
+                var page = await repo.GetFlaggedListsAsync(1, 100);
+                page.Items.Should().Contain(i => i.Id == flagged && i.ModerationFlag == "name: hate");
+                page.Items.Should().NotContain(i => i.Id == clean);
+
+                (await repo.ClearModerationFlagAsync(flagged)).Should().BeTrue();
+                (await repo.ClearModerationFlagAsync(flagged)).Should().BeFalse();
+                (await repo.GetFlaggedListsAsync(1, 100)).Items.Should().NotContain(i => i.Id == flagged);
+                (await context.UserLists.AsNoTracking().SingleAsync(l => l.Id == flagged)).ModerationCheckedAt.Should().NotBeNull();
+            }
+        }
+
+        [Fact]
+        public async Task AwaitingModeration_ReturnsOnlyUncheckedLists()
+        {
+            var owner = await UserAsync();
+            var waiting = await ListAsync(owner.Id, "Unchecked");
+            var done = await ListAsync(owner.Id, "Checked");
+
+            var (scope, context, _) = Open();
+            using (scope)
+            {
+                var lists = new UserListRepository(context);
+                await lists.SetModerationResultAsync(done, null, DateTime.UtcNow);
+
+                var awaiting = await lists.GetListsAwaitingModerationAsync(10_000);
+                awaiting.Should().Contain(l => l.Id == waiting);
+                awaiting.Should().NotContain(l => l.Id == done);
+            }
+        }
+
+        [Fact]
         public async Task DeletingReporterAfterRemoveReports_Succeeds()
         {
             var owner = await UserAsync();

@@ -105,6 +105,8 @@ namespace SavePoint.Common.Dtos.Admin
         public int OpenReportCount { get; set; }
         public Dictionary<string, int> OpenReportsByReason { get; set; } = new();
         public DateTime? LatestReportAt { get; set; }
+        /// <summary>Why the content check flagged this list (e.g. "blocked word", "hate"), or null.</summary>
+        public string? ModerationFlag { get; set; }
     }
 
     public class AdminListPageDto

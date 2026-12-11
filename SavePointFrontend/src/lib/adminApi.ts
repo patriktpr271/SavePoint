@@ -75,6 +75,8 @@ export interface AdminList {
   openReportCount: number;
   openReportsByReason: Record<string, number>;
   latestReportAt: string | null;
+  /** Why the automatic content check flagged the list (e.g. "name: blocked word"), or null. */
+  moderationFlag: string | null;
 }
 
 export interface AdminListPage {
@@ -181,4 +183,10 @@ export const adminApi = {
 
   dismissListReports: (id: string) =>
     request<void>(`/api/admin/lists/${encodeURIComponent(id)}/dismiss-reports`, { method: 'POST' }),
+
+  flaggedLists: (page: number, pageSize = 25) =>
+    request<AdminListPage>(`/api/admin/lists/flagged?page=${page}&pageSize=${pageSize}`),
+
+  clearListFlag: (id: string) =>
+    request<void>(`/api/admin/lists/${encodeURIComponent(id)}/clear-flag`, { method: 'POST' }),
 };

@@ -15,6 +15,21 @@ namespace SavePoint.DAL.Repositories
 			_context = context;
 		}
 
+		public Task<List<UserList>> GetListsAwaitingModerationAsync(int take) =>
+			_context.UserLists.AsNoTracking()
+				.Where(ul => ul.ModerationCheckedAt == null)
+				.OrderBy(ul => ul.CreatedAt)
+				.ThenBy(ul => ul.Id)
+				.Take(take)
+				.ToListAsync();
+
+		public Task SetModerationResultAsync(Guid listId, string? flag, DateTime checkedAt) =>
+			_context.UserLists
+				.Where(ul => ul.Id == listId)
+				.ExecuteUpdateAsync(s => s
+					.SetProperty(ul => ul.ModerationFlag, flag)
+					.SetProperty(ul => ul.ModerationCheckedAt, checkedAt));
+
 		public async Task<UserList?> GetByIdAsync(Guid id)
 		{
 			return await _context.UserLists
