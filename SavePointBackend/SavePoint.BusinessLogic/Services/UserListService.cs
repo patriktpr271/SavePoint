@@ -222,13 +222,13 @@ namespace SavePoint.BusinessLogic.Services
 			if (!userList.IsDefault)
 			{
 				userList.Name = dto.Name;
-				userList.Description = dto.Description;
+				userList.Description = description;
 				userList.IsPublic = dto.IsPublic;
 			}
 			else
 			{
 				// Only allow updating description and privacy for default lists
-				userList.Description = dto.Description;
+				userList.Description = description;
 				userList.IsPublic = dto.IsPublic;
 			}
 

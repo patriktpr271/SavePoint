@@ -11,7 +11,7 @@
     <PackageReference Include="IGDB" Version="6.1.0" />
     <!-- IGDB pulls in Newtonsoft.Json 11.0.1 (GHSA-5crp-9r3c-p9vr); use a fixed version. -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
