@@ -28,5 +28,8 @@ namespace SavePoint.Common.Dtos.Lists
 		
 		// Include games if requested
 		public List<GameCardDto>? Games { get; set; }
+
+		/// <summary>Adult games left out of Games because the viewer didn't turn on adult games (0 for the owner).</summary>
+		public int HiddenAdultCount { get; set; }
 	}
 }

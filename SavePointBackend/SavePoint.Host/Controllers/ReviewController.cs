@@ -5,6 +5,7 @@ using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Reviews;
 using SavePoint.Common.Exceptions;
 using SavePoint.Entities.Users;
+using SavePoint.Host.Services;
 using SavePoint.Host.Services.Sentiment;
 
 namespace SavePoint.Host.Controllers
@@ -93,7 +94,9 @@ namespace SavePoint.Host.Controllers
 			if (pageNumber < 1) pageNumber = 1;
 			if (pageSize < 1 || pageSize > 50) pageSize = 20;
 
-			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, null, userId);
+			// Reviews of adult games: the author sees them all, other viewers only if they opted in.
+			var includeAdult = _userManager.GetUserId(User) == userId || await _userManager.ShowsAdultGamesAsync(User);
+			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, null, userId, includeAdult);
 			return Ok(new
 			{
 				Reviews = result.Reviews,

@@ -1,4 +1,4 @@
-﻿using Hangfire;
+using Hangfire;
 using Microsoft.Extensions.Logging;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -32,6 +32,9 @@ namespace SavePoint.BusinessLogic.Services
         private const string JOB_TYPE_RATING_BACKFILL = "RatingBackfill";
         private const string JOB_TYPE_STEAM_APP_ID_BACKFILL = "SteamAppIdBackfill";
         private const string JOB_TYPE_PSN_TITLE_ID_BACKFILL = "PsnTitleIdBackfill";
+        private const string JOB_TYPE_ADULT_FLAG_BACKFILL = "AdultFlagBackfill";
+
+        private readonly ISteamStoreImportService _steamStoreImportService;
 
         public BackgroundJobService(
             IIGDBImportService importService,
@@ -39,9 +42,11 @@ namespace SavePoint.BusinessLogic.Services
             IImportStatisticsRepository statisticsRepository,
             ILogger<BackgroundJobService> logger,
             IBackgroundJobClient backgroundJobClient,
-            IRecurringJobManager recurringJobManager)
+            IRecurringJobManager recurringJobManager,
+            ISteamStoreImportService steamStoreImportService)
         {
             _importService = importService;
+            _steamStoreImportService = steamStoreImportService;
             _jobRunRepository = jobRunRepository;
             _statisticsRepository = statisticsRepository;
             _logger = logger;
@@ -164,6 +169,24 @@ namespace SavePoint.BusinessLogic.Services
             {
                 _logger.LogInformation("No successful PSN title id backfill yet; enqueueing one");
                 _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillPsnTitleIds());
+            }
+
+            // 8. Adult flag backfill (hides adult games for viewers who didn't opt in): same pattern.
+            //    New and updated games get the flag during the normal imports.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-adult-flag-backfill",
+                "import",
+                service => service.BackfillAdultFlags(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastAdultBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_ADULT_FLAG_BACKFILL);
+            var adultRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_ADULT_FLAG_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastAdultBackfill == null && !adultRecentlyStarted)
+            {
+                _logger.LogInformation("No successful adult flag backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillAdultFlags());
             }
 
             _logger.LogInformation("Recurring jobs setup completed successfully");
@@ -449,6 +472,39 @@ namespace SavePoint.BusinessLogic.Services
             {
                 await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
                 _logger.LogError(ex, "PSN title id backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: sets Game.IsAdult on games imported before the flag existed, from IGDB (themes, age
+        /// ratings) and, for games only Steam knows, from Steam's content descriptors. Only sets flags, never clears.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill adult game flags")]
+        public async Task BackfillAdultFlags()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_ADULT_FLAG_BACKFILL);
+            try
+            {
+                int fromIgdb = 0, fromSteam = 0;
+                await ExecuteImportStep(jobRun, "Adult flag backfill (IGDB)",
+                    async () => { fromIgdb = await _importService.BackfillAdultFlagsAsync(); });
+                await ExecuteImportStep(jobRun, "Adult flag backfill (Steam store)",
+                    async () => { fromSteam = await _steamStoreImportService.BackfillAdultFlagsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { FlaggedFromIgdb = fromIgdb, FlaggedFromSteam = fromSteam });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Adult flag backfill job {JobId} flagged {Igdb} games from IGDB and {Steam} from Steam",
+                    jobRun.Id, fromIgdb, fromSteam);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Adult flag backfill job {JobId} failed", jobRun.Id);
                 throw;
             }
         }

@@ -7,7 +7,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 	{
 		// List management
 		Task<UserListDto> GetListByIdAsync(Guid id, string? currentUserId = null);
-		Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null);
+		/// <summary>
+		/// The list with its games. Adult games in someone else's list are left out (and counted in HiddenAdultCount)
+		/// unless the viewer opted in; owners always see their whole list.
+		/// </summary>
+		Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null, bool viewerShowsAdult = false);
 		Task<List<UserListDto>> GetUserListsAsync(string userId, string? currentUserId = null);
 		Task<PagedResult<UserListDto>> GetPublicListsAsync(int pageNumber = 1, int pageSize = 20, string? search = null, string? sortBy = null, string? currentUserId = null);
 		Task ReportListAsync(Guid listId, ReportListDto dto, string reporterUserId);

@@ -7,6 +7,8 @@ export interface GameCardDto {
   popularityScore?: number; 
   /** Steam app id when the game is on Steam: "Play" opens steam://rungameid/<id>. */
   steamAppId?: number | null;
+  /** Adult (sexual) content: only listed for users who turned on "Show adult games". */
+  isAdult?: boolean;
 }
 
 export interface GameDetailDto extends GameCardDto {
@@ -68,6 +70,8 @@ export interface UserListDto {
   downvoteCount: number;
   currentUserVote?: boolean | null;
   currentUserHasReported?: boolean;
+  /** Adult games left out of `games` because the viewer didn't turn on adult games. */
+  hiddenAdultCount?: number;
   userDisplayName?: string;
   games?: GameCardDto[];
 }

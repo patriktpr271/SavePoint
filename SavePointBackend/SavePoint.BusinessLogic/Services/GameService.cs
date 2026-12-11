@@ -27,7 +27,8 @@ namespace SavePoint.BusinessLogic.Services
 			int? toYear = null,
 			Guid[]? platformIds = null, // Changed to Guid array for IDs
 			Guid[]? companyIds = null, // Changed to Guid array for IDs
-			Guid[]? genreIds = null) // Changed to Guid array for IDs
+			Guid[]? genreIds = null, // Changed to Guid array for IDs
+			bool includeAdult = false)
 		{
 			var gameResult = await _gameRepository.GetGames(
 				pageNumber, 
@@ -41,7 +42,8 @@ namespace SavePoint.BusinessLogic.Services
 				toYear,
 				platformIds,
 				companyIds,
-				genreIds);
+				genreIds,
+				includeAdult);
 			
 			var gameCardDtos = gameResult.Items.ToCardDtos();
 			
@@ -57,9 +59,9 @@ namespace SavePoint.BusinessLogic.Services
 			};
 		}
 
-		public async Task<PagedResult<GameCardDto>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20)
+		public async Task<PagedResult<GameCardDto>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20, bool includeAdult = false)
 		{
-			var gameResult = await _gameRepository.GetPopularGames(popularityType, pageNumber, pageSize);
+			var gameResult = await _gameRepository.GetPopularGames(popularityType, pageNumber, pageSize, includeAdult);
 			
 			var gameCardDtos = gameResult.Items.ToCardDtos();
 			

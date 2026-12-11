@@ -385,6 +385,16 @@ const ListDetailPage: React.FC = () => {
 
       {/* Games */}
       <section aria-label="Games in this list" className="mt-8">
+        {(list.hiddenAdultCount ?? 0) > 0 && (
+          <p className="mb-6 text-sm text-muted" data-testid="hidden-adult-games">
+            {list.hiddenAdultCount} adult {list.hiddenAdultCount === 1 ? 'game is' : 'games are'} hidden.{' '}
+            {user ? (
+              <Link to="/profile#adult-content" className="link">Turn on adult games</Link>
+            ) : (
+              'Sign in and turn on adult games to see them.'
+            )}
+          </p>
+        )}
         {games.length > 0 ? (
           <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {games.map((game) => (

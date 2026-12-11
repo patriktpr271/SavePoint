@@ -8,5 +8,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
         /// rate-limits. Returns the number of games created.
         /// </summary>
         Task<int> ImportFromSteamStoreAsync(IReadOnlyCollection<int> steamAppIds, CancellationToken ct = default);
+
+        /// <summary>
+        /// Re-reads Steam's store data for games that only Steam knows (no IGDB id) and sets IsAdult from their
+        /// content descriptors. Never clears the flag. Stops early when Steam rate-limits. Returns the number newly flagged.
+        /// </summary>
+        Task<int> BackfillAdultFlagsAsync(CancellationToken ct = default);
     }
 }

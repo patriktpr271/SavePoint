@@ -77,7 +77,7 @@ namespace SavePoint.BusinessLogic.Services
 			return dto;
 		}
 
-		public async Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null)
+		public async Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null, bool viewerShowsAdult = false)
 		{
 			var userList = await _userListRepository.GetByIdWithGamesAsync(id);
 			if (userList == null)
@@ -88,6 +88,13 @@ namespace SavePoint.BusinessLogic.Services
 				throw new ForbiddenException("access", "private list");
 
 			var dto = userList.ToDto();
+
+			// Adult games: owners see their whole list, other viewers only if they opted in.
+			if (userList.UserId != currentUserId && !viewerShowsAdult && dto.Games != null)
+			{
+				dto.HiddenAdultCount = dto.Games.Count(g => g.IsAdult);
+				dto.Games = dto.Games.Where(g => !g.IsAdult).ToList();
+			}
 			
 			// Set current user's vote if applicable
 			if (!string.IsNullOrEmpty(currentUserId))
