@@ -14,10 +14,14 @@ interface ListFormModalProps {
   onChange: (values: ListFormValues) => void;
   onSubmit: () => void;
   onClose: () => void;
+  /** The server's answer when saving failed (e.g. the content check rejected the name). */
+  error?: string | null;
+  /** Built-in lists keep their name: only the description and visibility can change. */
+  nameLocked?: boolean;
 }
 
 /** Create or edit a list's name, description and visibility. */
-const ListFormModal: React.FC<ListFormModalProps> = ({ open, mode, values, onChange, onSubmit, onClose }) => {
+const ListFormModal: React.FC<ListFormModalProps> = ({ open, mode, values, onChange, onSubmit, onClose, error, nameLocked }) => {
   const titleId = `list-form-${mode}`;
   const canSubmit = values.name.trim().length > 0;
 
@@ -47,7 +51,12 @@ const ListFormModal: React.FC<ListFormModalProps> = ({ open, mode, values, onCha
               onChange={(e) => onChange({ ...values, name: e.target.value })}
               placeholder="e.g. Co-op games for the weekend"
               required
+              disabled={nameLocked}
+              aria-describedby={nameLocked ? `${titleId}-name-hint` : undefined}
             />
+            {nameLocked && (
+              <p id={`${titleId}-name-hint`} className="mt-1 text-xs text-muted">Built-in lists keep their name.</p>
+            )}
           </div>
 
           <div>
@@ -78,6 +87,12 @@ const ListFormModal: React.FC<ListFormModalProps> = ({ open, mode, values, onCha
             </span>
           </label>
         </div>
+
+        {error && (
+          <div role="alert" className="alert alert-error mt-5 text-sm">
+            <span>{error}</span>
+          </div>
+        )}
 
         <div className="mt-7 flex justify-end gap-2">
           <button type="button" className="btn btn-ghost" onClick={onClose}>

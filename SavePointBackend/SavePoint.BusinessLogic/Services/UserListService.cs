@@ -13,16 +13,45 @@ namespace SavePoint.BusinessLogic.Services
 		private readonly IUserListRepository _userListRepository;
 		private readonly IGameRepository _gameRepository;
 		private readonly IListReportRepository _listReportRepository;
+		private readonly IContentModerationService _moderation;
 
 		// Per-user quotas: keep one account from filling the database.
 		public const int MaxListsPerUser = 100;
 		public const int MaxGamesPerList = 2000;
 
-		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository, IListReportRepository listReportRepository)
+		public const string NameNotAllowedCode = "LIST_NAME_NOT_ALLOWED";
+		public const string DescriptionNotAllowedCode = "LIST_DESCRIPTION_NOT_ALLOWED";
+
+		public UserListService(IUserListRepository userListRepository, IGameRepository gameRepository, IListReportRepository listReportRepository,
+			IContentModerationService moderation)
 		{
 			_userListRepository = userListRepository;
 			_gameRepository = gameRepository;
 			_listReportRepository = listReportRepository;
+			_moderation = moderation;
+		}
+
+		/// <summary>
+		/// Rejects a name or description with offensive content (400 with a message the form shows).
+		/// Returns when the text was fully checked, or null if the moderation API was down and only the word list ran.
+		/// </summary>
+		private async Task<DateTime?> ModerateAsync(string? name, string? description)
+		{
+			var fullyChecked = true;
+			if (name != null)
+			{
+				var result = await _moderation.CheckAsync(name);
+				if (!result.Allowed)
+					throw new BusinessException("The list name contains language that isn't allowed here. Please rephrase it.", NameNotAllowedCode, System.Net.HttpStatusCode.BadRequest);
+				fullyChecked &= result.FullyChecked;
+			}
+
+			var descriptionResult = await _moderation.CheckAsync(description);
+			if (!descriptionResult.Allowed)
+				throw new BusinessException("The description contains language that isn't allowed here. Please rephrase it.", DescriptionNotAllowedCode, System.Net.HttpStatusCode.BadRequest);
+			fullyChecked &= descriptionResult.FullyChecked;
+
+			return fullyChecked ? DateTime.UtcNow : null;
 		}
 
 		public async Task<UserListDto> GetListByIdAsync(Guid id, string? currentUserId = null)
@@ -156,7 +185,11 @@ namespace SavePoint.BusinessLogic.Services
 			if (await _userListRepository.CountUserListsAsync(userId) >= MaxListsPerUser)
 				throw new BusinessException($"You can have at most {MaxListsPerUser} lists.", "LIST_LIMIT", System.Net.HttpStatusCode.BadRequest);
 
+			var checkedAt = await ModerateAsync(dto.Name, dto.Description);
+
 			var userList = dto.ToEntity();
+			userList.ModerationFlag = null;
+			userList.ModerationCheckedAt = checkedAt;
 			userList.Id = Guid.NewGuid();
 			userList.UserId = userId;
 			userList.IsDefault = false;
@@ -174,6 +207,16 @@ namespace SavePoint.BusinessLogic.Services
 			
 			if (userList.UserId != userId)
 				throw new ForbiddenException("update", "list");
+
+			// Check the text only when it changes, so toggling visibility never trips on an old list.
+			// A built-in list's name is fixed, so only its description is checked.
+			var description = dto.Description ?? string.Empty;
+			var textChanged = description != userList.Description || (!userList.IsDefault && dto.Name != userList.Name);
+			if (textChanged)
+			{
+				userList.ModerationCheckedAt = await ModerateAsync(userList.IsDefault ? null : dto.Name, description);
+				userList.ModerationFlag = null;
+			}
 
 			// Don't allow updating default lists' core properties
 			if (!userList.IsDefault)
@@ -290,8 +333,9 @@ namespace SavePoint.BusinessLogic.Services
 
 		private static readonly Dictionary<string, (string Name, string Description, bool IsPublic)> DefaultLists = new()
 		{
-			["WantToPlay"] = ("Want to Play", "Games I want to play in the future", true),
-			["Finished"] = ("Finished", "Games I have completed", true),
+			// Built-in lists start private; the owner can make them public from the list page.
+			["WantToPlay"] = ("Want to Play", "Games I want to play in the future", false),
+			["Finished"] = ("Finished", "Games I have completed", false),
 		};
 
 		public async Task CreateDefaultListsForUserAsync(string userId)
@@ -320,6 +364,8 @@ namespace SavePoint.BusinessLogic.Services
 				IsPublic = meta.IsPublic,
 				IsDefault = true,
 				DefaultListType = defaultListType,
+				// The app wrote this text, so there's nothing for the content check to look at.
+				ModerationCheckedAt = DateTime.UtcNow,
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow
 			});

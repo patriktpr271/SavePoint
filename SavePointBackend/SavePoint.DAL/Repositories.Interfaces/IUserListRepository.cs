@@ -24,5 +24,11 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		Task<UserListVote> AddOrUpdateVoteAsync(Guid listId, string userId, bool isUpvote);
 		Task RemoveVoteAsync(Guid listId, string userId);
 		Task UpdateVoteCountsAsync(Guid listId);
+
+		/// <summary>Lists whose text hasn't been through the full content check yet, oldest first (not tracked).</summary>
+		Task<List<UserList>> GetListsAwaitingModerationAsync(int take);
+
+		/// <summary>Stores a background content check's result without touching anything else on the list.</summary>
+		Task SetModerationResultAsync(Guid listId, string? flag, DateTime checkedAt);
 	}
 }

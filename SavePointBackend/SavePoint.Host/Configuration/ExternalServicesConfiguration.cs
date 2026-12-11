@@ -44,6 +44,20 @@ namespace SavePoint.Host.Configuration
             }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
             services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.IPsnClient>(sp => sp.GetRequiredService<PsnClient>());
 
+            // Content check for list names and descriptions: the built-in word list always runs; with
+            // Moderation:OpenAiApiKey set, OpenAI's free moderation endpoint runs too. Secret.
+            services.AddSingleton(new SavePoint.Host.Services.Moderation.ModerationOptions
+            {
+                OpenAiApiKey = configuration["Moderation:OpenAiApiKey"] ?? string.Empty,
+            });
+            services.AddHttpClient<SavePoint.Host.Services.Moderation.OpenAiModerationClient>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(5);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("SavePoint");
+            });
+            services.AddTransient<SavePoint.BusinessLogic.Services.Interfaces.IModerationApiClient>(sp =>
+                sp.GetRequiredService<SavePoint.Host.Services.Moderation.OpenAiModerationClient>());
+
             return services;
         }
     }

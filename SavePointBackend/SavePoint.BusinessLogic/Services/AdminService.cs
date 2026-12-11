@@ -147,6 +147,21 @@ namespace SavePoint.BusinessLogic.Services
                 $"{list.Name} ({dismissed} {(dismissed == 1 ? "report" : "reports")})");
         }
 
+        public Task<AdminListPageDto> GetFlaggedListsAsync(int page, int pageSize) =>
+            _adminRepository.GetFlaggedListsAsync(page, pageSize);
+
+        public async Task ClearListFlagAsync(Guid listId, string actingUserId)
+        {
+            var list = await FindListAsync(listId);
+            var flag = list.ModerationFlag;
+            if (!await _adminRepository.ClearModerationFlagAsync(listId))
+            {
+                return;
+            }
+
+            await AuditAsync(actingUserId, AdminAuditActions.ClearListFlag, list.User, $"{list.Name} ({flag})");
+        }
+
         private async Task<UserList> FindListAsync(Guid listId) =>
             await _adminRepository.GetListWithOwnerAsync(listId) ?? throw new NotFoundException("List", listId);
 

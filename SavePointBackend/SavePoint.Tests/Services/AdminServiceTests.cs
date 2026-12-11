@@ -252,5 +252,31 @@ namespace SavePoint.Tests.Services
 
             await act.Should().ThrowAsync<NotFoundException>();
         }
+
+        [Fact]
+        public async Task ClearListFlag_WritesAuditWithTheReason()
+        {
+            var list = GivenList();
+            list.ModerationFlag = "name: hate";
+            _repository.Setup(r => r.ClearModerationFlagAsync(list.Id)).ReturnsAsync(true);
+            AdminAuditEntry? entry = null;
+            _repository.Setup(r => r.AddAuditEntryAsync(It.IsAny<AdminAuditEntry>())).Callback<AdminAuditEntry>(e => entry = e);
+
+            await _service.ClearListFlagAsync(list.Id, ActingAdminId);
+
+            entry!.Action.Should().Be(AdminAuditActions.ClearListFlag);
+            entry.Details.Should().Be("My list (name: hate)");
+        }
+
+        [Fact]
+        public async Task ClearListFlag_NotFlagged_WritesNoAudit()
+        {
+            var list = GivenList();
+            _repository.Setup(r => r.ClearModerationFlagAsync(list.Id)).ReturnsAsync(false);
+
+            await _service.ClearListFlagAsync(list.Id, ActingAdminId);
+
+            _repository.Verify(r => r.AddAuditEntryAsync(It.IsAny<AdminAuditEntry>()), Times.Never);
+        }
     }
 }

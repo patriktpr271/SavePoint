@@ -616,6 +616,13 @@ namespace SavePoint.DAL.Migrations
                     b.Property<bool>("IsPublic")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTime?>("ModerationCheckedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("ModerationFlag")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)

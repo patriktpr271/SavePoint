@@ -22,9 +22,9 @@ namespace SavePoint.Entities.Lists
 		public ApplicationUser User { get; set; } = null!;
 
 		/// <summary>
-		/// Indicates if this list is visible to other users
+		/// Indicates if this list is visible to other users. Lists start private; the owner opts in.
 		/// </summary>
-		public bool IsPublic { get; set; } = true;
+		public bool IsPublic { get; set; } = false;
 
 		/// <summary>
 		/// Indicates if this is a default system list (Want to Play, Finished)
@@ -51,6 +51,19 @@ namespace SavePoint.Entities.Lists
 		/// Total number of downvotes
 		/// </summary>
 		public int DownvoteCount { get; set; } = 0;
+
+		/// <summary>
+		/// Why the content check flagged this list (e.g. "hate, harassment" or "blocked word"), or null if it passed.
+		/// Set by the background scan for lists that existed before the check; admins review and clear it.
+		/// </summary>
+		[StringLength(200)]
+		public string? ModerationFlag { get; set; }
+
+		/// <summary>
+		/// When the name and description last passed through the full content check; null means not checked yet
+		/// (lists from before the check, or saved while the moderation API was unreachable).
+		/// </summary>
+		public DateTime? ModerationCheckedAt { get; set; }
 
 		// Navigation properties
 		public ICollection<UserListItem> UserListItems { get; set; } = new List<UserListItem>();

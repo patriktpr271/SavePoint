@@ -3,6 +3,7 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import ListFormModal from '../components/ListFormModal';
+import { readErrorMessage } from '../lib/apiError';
 import { UserListDto, PagedResult, GameCardDto, CreateUserListDto, UpdateUserListDto, VoteOnListDto } from '../interfaces/types';
 import { 
   Search, 
@@ -26,6 +27,7 @@ const UserListsPage: React.FC = () => {
   const [lists, setLists] = useState<UserListDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('name');
   const [showOnlyPublic, setShowOnlyPublic] = useState(false);
@@ -112,16 +114,17 @@ const UserListsPage: React.FC = () => {
 
       if (response.ok) {
         setShowCreateModal(false);
+        setFormError(null);
         setNewList({ name: '', description: '', isPublic: false });
         if (!showOnlyPublic) {
           fetchMyLists();
         }
       } else {
-        setError('Failed to create list');
+        setFormError(await readErrorMessage(response, 'Failed to create list'));
       }
     } catch (error) {
       console.error('Error creating list:', error);
-      setError('Failed to create list');
+      setFormError('Failed to create list');
     }
   };
 
@@ -138,17 +141,18 @@ const UserListsPage: React.FC = () => {
 
       if (response.ok) {
         setEditingList(null);
+        setFormError(null);
         if (showOnlyPublic) {
           fetchPublicLists();
         } else {
           fetchMyLists();
         }
       } else {
-        setError('Failed to update list');
+        setFormError(await readErrorMessage(response, 'Failed to update list'));
       }
     } catch (error) {
       console.error('Error updating list:', error);
-      setError('Failed to update list');
+      setFormError('Failed to update list');
     }
   };
 
@@ -463,7 +467,7 @@ const UserListsPage: React.FC = () => {
                       title={list.isPublic ? 'Anyone can see this list' : 'Only you can see this list'}
                     >
                       {list.isPublic ? <Unlock size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
-                      {list.isDefault ? 'Built-in' : list.isPublic ? 'Public' : 'Private'}
+                      {list.isDefault ? 'Built-in · ' : ''}{list.isPublic ? 'Public' : 'Private'}
                     </span>
                   </div>
 
@@ -600,8 +604,10 @@ const UserListsPage: React.FC = () => {
         values={newList}
         onChange={(v) => setNewList({ name: v.name, description: v.description || '', isPublic: v.isPublic })}
         onSubmit={createList}
+        error={formError}
         onClose={() => {
           setShowCreateModal(false);
+          setFormError(null);
           setNewList({ name: '', description: '', isPublic: false });
         }}
       />
@@ -619,7 +625,12 @@ const UserListsPage: React.FC = () => {
               isPublic: editingList.isPublic,
             })
           }
-          onClose={() => setEditingList(null)}
+          error={formError}
+          nameLocked={editingList.isDefault}
+          onClose={() => {
+            setEditingList(null);
+            setFormError(null);
+          }}
         />
       )}
     </div>
