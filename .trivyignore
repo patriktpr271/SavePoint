@@ -1,0 +1,6 @@
+# Accepted findings. Every entry needs a reason and an expiry date (exp:); after that date the scan blocks again.
+
+# glibc AT_SECURE privilege escalation (libc6 2.39-0ubuntu8.12, fixed in 8.13). Comes from Microsoft's
+# aspnet:10.0-noble-chiseled base image, which had no rebuild with the fix yet on 2026-12-11. Needs a setuid
+# program to exploit; the chiseled image has none and runs as non-root. Accepted by Patrik on 2026-12-11.
+CVE-2026-136270 exp:2026-12-31
