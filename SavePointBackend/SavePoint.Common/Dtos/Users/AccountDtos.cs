@@ -69,4 +69,13 @@ namespace SavePoint.Common.Dtos.Users
     {
         public List<string> RecoveryCodes { get; set; } = new();
     }
+
+    public class ContentSettingsDto
+    {
+        /// <summary>Show adult games in listings, search and other users' lists.</summary>
+        public bool ShowAdultGames { get; set; }
+
+        /// <summary>The user confirmed being 18 or older. Required to turn adult games on.</summary>
+        public bool ConfirmAdult { get; set; }
+    }
 }

@@ -5,6 +5,7 @@ using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Exceptions;
 using SavePoint.Entities.Users;
+using SavePoint.Host.Services;
 
 namespace SavePoint.Host.Controllers
 {
@@ -63,7 +64,7 @@ namespace SavePoint.Host.Controllers
 			var currentUserId = await GetCurrentUserIdOrNullAsync();
 			
 			var list = includeGames 
-				? await _userListService.GetListWithGamesAsync(id, currentUserId)
+				? await _userListService.GetListWithGamesAsync(id, currentUserId, await _userManager.ShowsAdultGamesAsync(User))
 				: await _userListService.GetListByIdAsync(id, currentUserId);
 
 			return Ok(list);

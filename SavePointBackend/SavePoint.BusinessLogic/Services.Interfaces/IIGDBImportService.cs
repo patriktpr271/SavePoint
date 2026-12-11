@@ -1,4 +1,4 @@
-﻿using SavePoint.Entities.Games;
+using SavePoint.Entities.Games;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,6 +40,12 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// Returns the number of games that got an app id.
 		/// </summary>
 		Task<int> BackfillSteamAppIdsAsync();
+
+		/// <summary>
+		/// Sets IsAdult on games whose IGDB data marks them adult (theme "Erotic" or ESRB AO). Never clears the flag.
+		/// Returns the number of games newly flagged.
+		/// </summary>
+		Task<int> BackfillAdultFlagsAsync();
 
 		/// <summary>
 		/// Looks up the given Steam app ids on IGDB and stores them on the matching games in the database.

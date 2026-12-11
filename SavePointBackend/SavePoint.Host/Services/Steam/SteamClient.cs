@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using SavePoint.BusinessLogic.Services.Interfaces;
@@ -94,6 +94,15 @@ namespace SavePoint.Host.Services.Steam
                 details.Windows = platforms.TryGetProperty("windows", out var w) && w.ValueKind == JsonValueKind.True;
                 details.Mac = platforms.TryGetProperty("mac", out var m) && m.ValueKind == JsonValueKind.True;
                 details.Linux = platforms.TryGetProperty("linux", out var l) && l.ValueKind == JsonValueKind.True;
+            }
+
+            if (data.TryGetProperty("content_descriptors", out var descriptors) && descriptors.ValueKind == JsonValueKind.Object
+                && descriptors.TryGetProperty("ids", out var descriptorIds) && descriptorIds.ValueKind == JsonValueKind.Array)
+            {
+                details.ContentDescriptorIds = descriptorIds.EnumerateArray()
+                    .Where(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _))
+                    .Select(e => e.GetInt32())
+                    .ToList();
             }
 
             if (data.TryGetProperty("release_date", out var release) && release.ValueKind == JsonValueKind.Object

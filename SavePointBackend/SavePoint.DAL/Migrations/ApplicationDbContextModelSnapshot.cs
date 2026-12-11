@@ -17,7 +17,7 @@ namespace SavePoint.DAL.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -240,6 +240,9 @@ namespace SavePoint.DAL.Migrations
 
                     b.Property<long?>("ExternalId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("IsAdult")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1028,6 +1031,9 @@ namespace SavePoint.DAL.Migrations
 
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
+
+                    b.Property<bool>("ShowAdultGames")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("SteamId")
                         .HasMaxLength(20)

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SavePoint.Common.Helpers;
 using SavePoint.DAL.Contexts;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -33,9 +33,12 @@ namespace SavePoint.DAL.Repositories
 			int? toYear = null,
 			Guid[]? platformIds = null, 
 			Guid[]? companyIds = null, 
-			Guid[]? genreIds = null) 
+			Guid[]? genreIds = null,
+			bool includeAdult = false)
 		{
 			var query = _context.Games.AsQueryable();
+			if (!includeAdult)
+				query = query.Where(g => !g.IsAdult);
 
 			// Text search in name and summary
 			if (!string.IsNullOrWhiteSpace(search))
@@ -178,6 +181,8 @@ namespace SavePoint.DAL.Repositories
 				existing.Rating = game.Rating;
 				existing.ReleaseDate = game.ReleaseDate;
 				existing.SteamAppId = game.SteamAppId ?? existing.SteamAppId;
+				// Sticky: a flag from Steam's store data (or an earlier import) is not undone by an IGDB update without it.
+				existing.IsAdult = existing.IsAdult || game.IsAdult;
 				existing.UpdatedAt = DateTime.UtcNow;
 
 				// Update GameGenres
@@ -358,6 +363,39 @@ namespace SavePoint.DAL.Repositories
 		}
 
 		public void ClearTracking() => _context.ChangeTracker.Clear();
+
+		public async Task<int> SetAdultByExternalIdsAsync(IReadOnlyCollection<long> externalIds)
+		{
+			var total = 0;
+			// Chunked so the IN list stays a sane size.
+			foreach (var chunk in externalIds.Distinct().Chunk(1000))
+			{
+				total += await _context.Games
+					.Where(g => !g.IsAdult && g.ExternalId.HasValue && chunk.Contains(g.ExternalId.Value))
+					.ExecuteUpdateAsync(s => s.SetProperty(g => g.IsAdult, true).SetProperty(g => g.UpdatedAt, DateTime.UtcNow));
+			}
+			return total;
+		}
+
+		public async Task<List<int>> GetSteamOnlyAppIdsAsync()
+		{
+			return await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId == null && g.SteamAppId.HasValue)
+				.Select(g => g.SteamAppId!.Value)
+				.OrderBy(id => id)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetAdultBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds)
+		{
+			if (steamAppIds.Count == 0)
+				return 0;
+			var ids = steamAppIds.Distinct().ToList();
+			return await _context.Games
+				.Where(g => !g.IsAdult && g.SteamAppId.HasValue && ids.Contains(g.SteamAppId.Value))
+				.ExecuteUpdateAsync(s => s.SetProperty(g => g.IsAdult, true).SetProperty(g => g.UpdatedAt, DateTime.UtcNow));
+		}
 
 		public async Task<List<long>> GetExternalIdsWithoutRatingAsync()
 		{
@@ -554,7 +592,7 @@ namespace SavePoint.DAL.Repositories
 				.ToListAsync();
 		}
 
-		public async Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20)
+		public async Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20, bool includeAdult = false)
 		{
 			//get games ordered by popularity score by the popularity type
 			var query = _context.Games
@@ -566,6 +604,7 @@ namespace SavePoint.DAL.Repositories
 					.ThenInclude(gc => gc.Company)
 			.Include(g => g.Popularities)
 			.Where(g => g.Popularities.Any(p => p.PopularityType == popularityType))
+			.Where(g => includeAdult || !g.IsAdult)
 			.OrderByDescending(g => g.Popularities
 				.Where(p => p.PopularityType == popularityType)
 				.Max(p => (double)p.PopularityScore));

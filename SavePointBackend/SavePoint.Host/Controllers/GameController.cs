@@ -1,13 +1,18 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using SavePoint.Host.Configuration;
 using SavePoint.BusinessLogic.Services.Interfaces;
+using SavePoint.Entities.Users;
+using SavePoint.Host.Services;
 
 namespace SavePoint.Host.Controllers
 {
 	[ApiController]
 	[Route("api/game")] // Changed to match frontend expectation
+	// Output caching only stores anonymous requests (the default policy skips signed-in ones), and anonymous
+	// visitors never see adult games, so a cached page can't show them to someone who didn't opt in.
 	[OutputCache(PolicyName = OutputCachePolicies.Games)]
 	public class GameController : ControllerBase
 	{
@@ -16,10 +21,12 @@ namespace SavePoint.Host.Controllers
 		public const int MaxPageNumber = 1000;
 
 		private readonly IGameService _gameService;
+		private readonly UserManager<ApplicationUser> _userManager;
 
-		public GameController(IGameService gameService)
+		public GameController(IGameService gameService, UserManager<ApplicationUser> userManager)
 		{
 			_gameService = gameService;
+			_userManager = userManager;
 		}
 
 		[HttpGet]
@@ -76,7 +83,8 @@ namespace SavePoint.Host.Controllers
 				toYear,
 				platforms, 
 				companies, 
-				genres); 
+				genres,
+				await _userManager.ShowsAdultGamesAsync(User));
 
 			return Ok(result);
 		}
@@ -92,7 +100,8 @@ namespace SavePoint.Host.Controllers
 
 			if (pageNumber > 5) pageNumber = 5;
 
-			var result = await _gameService.GetPopularGames(popularityType, pageNumber, pageSize);
+			var result = await _gameService.GetPopularGames(popularityType, pageNumber, pageSize,
+				await _userManager.ShowsAdultGamesAsync(User));
 
 			var maxItems = 5 * pageSize;
 			if (result.TotalCount > maxItems)
@@ -103,13 +112,35 @@ namespace SavePoint.Host.Controllers
 			return Ok(result);
 		}
 
+		/// <summary>
+		/// A game's details. An adult game is only returned to signed-in users who turned on "Show adult games",
+		/// or who asked to see this one anyway (showAdult=true). Everyone else gets a 403 with code
+		/// ADULT_GAME_HIDDEN and no details, and the page shows a notice instead.
+		/// </summary>
 		[HttpGet("{id}")]
-		public async Task<IActionResult> GetGameById(Guid id)
+		public async Task<IActionResult> GetGameById(Guid id, [FromQuery] bool showAdult = false)
 		{
 			var game = await _gameService.GetGameById(id);
 			if (game == null)
 			{
 				return NotFound(new { Message = "Game not found" });
+			}
+
+			if (game.IsAdult)
+			{
+				var signedIn = User.Identity?.IsAuthenticated == true;
+				var allowed = signedIn && (showAdult || await _userManager.ShowsAdultGamesAsync(User));
+				if (!allowed)
+				{
+					return StatusCode(StatusCodes.Status403Forbidden, new
+					{
+						Message = signedIn
+							? "This game is marked as adult content."
+							: "This game is marked as adult content. Sign in and turn on adult games to see it.",
+						ErrorCode = AdultContentAccess.AdultGameHiddenCode,
+						SignedIn = signedIn,
+					});
+				}
 			}
 
 			return Ok(game);

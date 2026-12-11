@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using SavePoint.Entities.Lists;
 using SavePoint.Entities.Reviews;
 using System;
@@ -35,6 +35,9 @@ namespace SavePoint.Entities.Users
 		public DateTime? PsnLastImportAt { get; set; }
 
 		public bool PsnTrophiesVisible { get; set; }
+
+		/// <summary>Opt-in: show adult games (Game.IsAdult) in listings, search and other users' lists. Off by default.</summary>
+		public bool ShowAdultGames { get; set; }
 
 		public bool PsnHistoryVisible { get; set; }
 

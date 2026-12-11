@@ -1,4 +1,4 @@
-﻿using IGDB;
+using IGDB;
 using RestEase;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -29,7 +29,7 @@ namespace SavePoint.BusinessLogic.Services
 		private const string GAME_FIELDS =
 			"id,name,summary,cover.*,first_release_date,total_rating,genres,platforms," +
 			"involved_companies.company,involved_companies.developer,involved_companies.publisher," +
-			"external_games.uid,external_games.external_game_source";
+			"external_games.uid,external_games.external_game_source," + AdultContentRules.IgdbFields;
 
 		/// <summary>IGDB's external_game_source id for Steam.</summary>
 		private const int STEAM_SOURCE = 1;
@@ -244,6 +244,30 @@ namespace SavePoint.BusinessLogic.Services
 
 			Console.WriteLine($"Rating backfill: set ratings for {totalUpdated} games");
 			return totalUpdated;
+		}
+
+		public async Task<int> BackfillAdultFlagsAsync()
+		{
+			// IGDB accepts up to 500 ids per query.
+			const int idsPerRequest = 500;
+
+			var externalIds = await _gameRepository.GetAllExternalIdsAsync();
+			Console.WriteLine($"Adult flag backfill: checking {externalIds.Count} IGDB games");
+
+			var adult = new List<long>();
+			foreach (var chunk in externalIds.Order().Chunk(idsPerRequest))
+			{
+				var games = await WithRetry(() => _client.QueryAsync<IGDB.Models.Game>(
+					IGDBClient.Endpoints.Games,
+					$"fields id,{AdultContentRules.IgdbFields}; where id = ({string.Join(",", chunk)}); limit {idsPerRequest};"
+				));
+				adult.AddRange(games.Where(g => g?.Id != null && AdultContentRules.IsAdult(g)).Select(g => g.Id!.Value));
+				await Task.Delay(DELAY_BETWEEN_BATCHES_MS / 4);
+			}
+
+			var updated = await _gameRepository.SetAdultByExternalIdsAsync(adult);
+			Console.WriteLine($"Adult flag backfill: {adult.Count} adult games on IGDB, {updated} newly flagged");
+			return updated;
 		}
 
 		/// <summary>The game's Steam app id from its (expanded) external_games, if it has one.</summary>
@@ -878,6 +902,7 @@ namespace SavePoint.BusinessLogic.Services
 				Rating = ToTenPointRating(game.TotalRating),
 				ReleaseDate = game.FirstReleaseDate?.UtcDateTime ?? DateTime.MinValue,
 				SteamAppId = SteamAppIdOf(game),
+				IsAdult = AdultContentRules.IsAdult(game),
 				CreatedAt = DateTime.UtcNow,
 				UpdatedAt = DateTime.UtcNow,
 				GameGenres = gameGenres,

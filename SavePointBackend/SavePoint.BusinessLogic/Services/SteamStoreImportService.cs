@@ -100,6 +100,37 @@ namespace SavePoint.BusinessLogic.Services
             return games.Count;
         }
 
+        public async Task<int> BackfillAdultFlagsAsync(CancellationToken ct = default)
+        {
+            var appIds = await _games.GetSteamOnlyAppIdsAsync();
+            var adult = new List<int>();
+            for (var i = 0; i < appIds.Count; i++)
+            {
+                if (i > 0)
+                    await Task.Delay(DelayBetweenRequests, ct);
+                try
+                {
+                    var app = await _store.GetAppDetailsAsync(appIds[i], ct);
+                    if (app != null && AdultContentRules.IsAdult(app.ContentDescriptorIds))
+                        adult.Add(appIds[i]);
+                }
+                catch (SteamRateLimitedException)
+                {
+                    _logger.LogWarning("Steam store rate limit hit after {Count} of {Total} apps in the adult flag backfill", i, appIds.Count);
+                    break;
+                }
+                catch (HttpRequestException ex)
+                {
+                    _logger.LogWarning(ex, "Steam store lookup for app {AppId} failed", appIds[i]);
+                }
+            }
+
+            var updated = await _games.SetAdultBySteamAppIdsAsync(adult);
+            _logger.LogInformation("Adult flag backfill: {Adult} of {Total} Steam-only games are adult, {Updated} newly flagged",
+                adult.Count, appIds.Count, updated);
+            return updated;
+        }
+
         public static Game ToGame(SteamAppDetails app, IReadOnlyDictionary<string, Guid> genresByName,
             IReadOnlyDictionary<string, Guid> platformsByName, IReadOnlyDictionary<string, Guid> companiesByName)
         {
@@ -114,6 +145,7 @@ namespace SavePoint.BusinessLogic.Services
                 CoverUrl = app.CoverUrl,
                 Rating = 0,
                 ReleaseDate = app.ReleaseDate ?? DateTime.MinValue,
+                IsAdult = AdultContentRules.IsAdult(app.ContentDescriptorIds),
                 CreatedAt = now,
                 UpdatedAt = now,
             };

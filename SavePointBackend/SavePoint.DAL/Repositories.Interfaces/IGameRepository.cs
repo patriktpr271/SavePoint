@@ -1,4 +1,4 @@
-﻿using SavePoint.Entities.Common;
+using SavePoint.Entities.Common;
 using SavePoint.Entities.Games;
 using System;
 using System.Collections.Generic;
@@ -26,8 +26,9 @@ namespace SavePoint.DAL.Repositories.Interfaces
 			int? toYear = null,
 			Guid[]? platformIds = null, // Changed to Guid array for IDs
 			Guid[]? companyIds = null, // Changed to Guid array for IDs
-			Guid[]? genreIds = null); // Changed to Guid array for IDs
-		Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20);
+			Guid[]? genreIds = null, // Changed to Guid array for IDs
+			bool includeAdult = false); // Adult games (Game.IsAdult) only for viewers who opted in
+		Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20, bool includeAdult = false);
 		
 		// Add batch method for checking existing games
 		Task<HashSet<long>> GetExistingExternalIdsAsync(IEnumerable<long> externalIds);
@@ -43,6 +44,15 @@ namespace SavePoint.DAL.Repositories.Interfaces
 
 		/// <summary>Stops tracking everything loaded so far, so a long import does not keep it all in memory.</summary>
 		void ClearTracking();
+
+		/// <summary>Sets IsAdult on the games with the given IGDB ids. Returns the number of games newly flagged.</summary>
+		Task<int> SetAdultByExternalIdsAsync(IReadOnlyCollection<long> externalIds);
+
+		/// <summary>Steam app ids of games created from Steam's store data (no IGDB id).</summary>
+		Task<List<int>> GetSteamOnlyAppIdsAsync();
+
+		/// <summary>Sets IsAdult on games with the given Steam app ids. Returns the number of games newly flagged.</summary>
+		Task<int> SetAdultBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds);
 
 		/// <summary>IGDB ids of all games that have no rating stored yet (Rating == 0).</summary>
 		Task<List<long>> GetExternalIdsWithoutRatingAsync();
