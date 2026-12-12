@@ -76,5 +76,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		/// the one whose normalised name matches exactly (skipped when none or several do). Returns games added.
 		/// </summary>
 		Task<int> ImportPsnGamesByNamesAsync(IReadOnlyCollection<string> names);
+
+		/// <summary>
+		/// Imports one game a visitor picked from an IGDB search, if it passes IgdbGameFilter.OnDemandCondition.
+		/// Returns its SavePoint id (existing or new), or null if IGDB has no such game. One IGDB attempt, no retries.
+		/// </summary>
+		Task<Guid?> ImportOnDemandGameAsync(long igdbId);
 	}
 }

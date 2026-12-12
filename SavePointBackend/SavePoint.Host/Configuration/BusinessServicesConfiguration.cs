@@ -1,4 +1,6 @@
-﻿using SavePoint.BusinessLogic.Services;
+﻿using Microsoft.Extensions.DependencyInjection.Extensions;
+using SavePoint.BusinessLogic.Services;
+using SavePoint.BusinessLogic.Services.Igdb;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.DAL.Repositories;
 using SavePoint.DAL.Repositories.Interfaces;
@@ -22,6 +24,22 @@ namespace SavePoint.Host.Configuration
             services.AddScoped<IBackgroundJobService, BackgroundJobService>();
             services.AddScoped<SavePoint.Host.Services.AccountCleanupJob>();
             services.AddScoped<IAdminService, AdminService>();
+
+            // IGDB search fallback for visitors: site-wide limits and cache are singletons.
+            services.TryAddSingleton(TimeProvider.System);
+            services.AddSingleton(sp =>
+            {
+                var config = sp.GetRequiredService<IConfiguration>();
+                return new IgdbOnDemandOptions
+                {
+                    Concurrency = config.GetValue("RateLimit:IgdbConcurrency", 2),
+                    ImportsPerDay = config.GetValue("RateLimit:IgdbImportsPerDay", 500),
+                };
+            });
+            services.AddSingleton<IgdbOnDemandGate>();
+            services.AddSingleton<IgdbSearchCache>();
+            services.AddScoped<IIgdbSearchClient, IgdbSearchClient>();
+            services.AddScoped<IIgdbFallbackService, IgdbFallbackService>();
 
             return services;
         }

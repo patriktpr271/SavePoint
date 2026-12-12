@@ -489,6 +489,50 @@ namespace SavePoint.BusinessLogic.Services
 			return added;
 		}
 
+		public async Task<Guid?> ImportOnDemandGameAsync(long igdbId)
+		{
+			var known = await _gameRepository.GetIdsByExternalIdsAsync(new[] { igdbId });
+			if (known.TryGetValue(igdbId, out var existingId))
+				return existingId;
+
+			// A visitor is waiting: one attempt, no WithRetry backoff.
+			var games = await _client.QueryAsync<IGDB.Models.Game>(
+				IGDBClient.Endpoints.Games,
+				$"fields {GAME_FIELDS}; where id = {igdbId} & {IgdbGameFilter.OnDemandCondition}; limit 1;");
+			var game = games.FirstOrDefault(g => g?.Id == igdbId && !string.IsNullOrWhiteSpace(g.Name));
+			if (game == null)
+				return null;
+
+			var entity = CreateGameEntity(game, await LoadReferenceDataForAsync(game));
+			var id = await _gameRepository.AddOrGetAsync(entity);
+			await ImportPopularityForGamesBatch(new[] { igdbId });
+			_gameRepository.ClearTracking();
+			return id;
+		}
+
+		/// <summary>
+		/// Genres, platforms and companies for one game only: loading all of them (tens of thousands of
+		/// companies) is fine for a sync job but too heavy for a visitor's request.
+		/// </summary>
+		private async Task<ReferenceData> LoadReferenceDataForAsync(IGDB.Models.Game game)
+		{
+			var genreIds = game.Genres?.Ids ?? Array.Empty<long>();
+			var platformIds = game.Platforms?.Ids ?? Array.Empty<long>();
+			var companyIds = (game.InvolvedCompanies?.Values ?? Array.Empty<IGDB.Models.InvolvedCompany>())
+				.Select(c => c.Company?.Id)
+				.OfType<long>()
+				.ToList();
+
+			var genres = genreIds.Length == 0 ? new List<Genre>() : await _genreRepository.GetByExternalIds(genreIds);
+			var platforms = platformIds.Length == 0 ? new List<Platform>() : await _platformRepository.GetByExternalIds(platformIds);
+			var companies = companyIds.Count == 0 ? new List<Company>() : await _companyRepository.GetByExternalIds(companyIds);
+
+			return new ReferenceData(
+				genres.Where(g => g.ExternalId.HasValue).ToDictionary(g => g.ExternalId!.Value, g => g.Id),
+				platforms.Where(p => p.ExternalId.HasValue).ToDictionary(p => p.ExternalId!.Value, p => p.Id),
+				companies.Where(c => c.ExternalId.HasValue).ToDictionary(c => c.ExternalId!.Value, c => c.Id));
+		}
+
 		/// <summary>
 		/// Full sync: imports every game that matches <see cref="IgdbGameFilter"/> and is not in the database yet.
 		/// Games already in the database are skipped, so a stopped run can simply be started again.

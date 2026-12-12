@@ -31,5 +31,12 @@ namespace SavePoint.Tests.Helpers
 		{
 			IgdbImageUrl.ToCoverUrl(input).Should().Be(input);
 		}
+	
+		[Fact]
+		public void ToCoverUrl_WithSize_SwapsTheSizeToken()
+		{
+			IgdbImageUrl.ToCoverUrl("//images.igdb.com/igdb/image/upload/t_thumb/co1.jpg", IgdbImageUrl.SmallCoverSize)
+				.Should().Be("https://images.igdb.com/igdb/image/upload/t_cover_small_2x/co1.jpg");
+		}
 	}
 }
