@@ -51,9 +51,9 @@ namespace SavePoint.BusinessLogic.Services
 
 		/// <summary>
 		/// Wraps an IGDB call with exponential backoff on HTTP 429 (Too Many Requests).
-		/// Sleeps 2s, 4s, 8s, 16s, 32s, 60s before giving up.
+		/// Sleeps 2s, 4s, 8s, 16s, 32s, 60s before giving up. Pass maxRetries: 0 when a visitor is waiting.
 		/// </summary>
-		private static async Task<T> WithRetry<T>(Func<Task<T>> call)
+		public static async Task<T> WithRetry<T>(Func<Task<T>> call, int maxRetries = MAX_RETRIES_ON_429)
 		{
 			for (int attempt = 0; ; attempt++)
 			{
@@ -61,10 +61,10 @@ namespace SavePoint.BusinessLogic.Services
 				{
 					return await call();
 				}
-				catch (ApiException ex) when ((int)ex.StatusCode == 429 && attempt < MAX_RETRIES_ON_429)
+				catch (ApiException ex) when ((int)ex.StatusCode == 429 && attempt < maxRetries)
 				{
 					var delaySec = Math.Min(60, (int)Math.Pow(2, attempt + 1));
-					Console.WriteLine($"IGDB returned 429. Sleeping {delaySec}s before retry {attempt + 1}/{MAX_RETRIES_ON_429}.");
+					Console.WriteLine($"IGDB returned 429. Sleeping {delaySec}s before retry {attempt + 1}/{maxRetries}.");
 					await Task.Delay(TimeSpan.FromSeconds(delaySec));
 				}
 			}
@@ -505,7 +505,8 @@ namespace SavePoint.BusinessLogic.Services
 
 			var entity = CreateGameEntity(game, await LoadReferenceDataForAsync(game));
 			var id = await _gameRepository.AddOrGetAsync(entity);
-			await ImportPopularityForGamesBatch(new[] { igdbId });
+			// No backoff here either: the visitor holds one of the few site-wide IGDB slots.
+			await ImportPopularityForGamesBatch(new[] { igdbId }, maxRetries: 0);
 			_gameRepository.ClearTracking();
 			return id;
 		}
@@ -799,7 +800,7 @@ namespace SavePoint.BusinessLogic.Services
 		/// Imports popularity scores for the games with the given IGDB ids. The games must already be saved;
 		/// their internal ids are looked up by IGDB id, so this works for new and updated games alike.
 		/// </summary>
-		private async Task ImportPopularityForGamesBatch(IReadOnlyCollection<long> externalGameIds)
+		private async Task ImportPopularityForGamesBatch(IReadOnlyCollection<long> externalGameIds, int maxRetries = MAX_RETRIES_ON_429)
 		{
 			if (externalGameIds.Count == 0) return;
 
@@ -823,7 +824,7 @@ namespace SavePoint.BusinessLogic.Services
 						var popularityResult = await WithRetry(() => _client.QueryAsync<IGDB.Models.PopularityPrimitive>(
 							IGDBClient.Endpoints.PopularityPrimitives,
 							$"fields game_id,value,popularity_type; where game_id = ({gameIdString}) & popularity_type = {popularityType}; limit 500;"
-						));
+						), maxRetries);
 
 						foreach (var p in popularityResult)
 						{

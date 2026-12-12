@@ -116,6 +116,20 @@ namespace SavePoint.Tests.Services.Igdb
         }
 
         [Fact]
+        public async Task Import_FailedImports_DoNotUseUpTheDailyCap()
+        {
+            _import.Setup(i => i.ImportOnDemandGameAsync(9)).ReturnsAsync((Guid?)null);
+            _import.Setup(i => i.ImportOnDemandGameAsync(10)).ThrowsAsync(new HttpRequestException("down"));
+            _import.Setup(i => i.ImportOnDemandGameAsync(11)).ReturnsAsync(Guid.NewGuid());
+            var service = Service(importsPerDay: 1);
+
+            await service.ImportAsync(9, CancellationToken.None);
+            await service.ImportAsync(10, CancellationToken.None);
+
+            (await service.ImportAsync(11, CancellationToken.None)).Status.Should().Be(IgdbFallbackStatus.Ok);
+        }
+
+        [Fact]
         public async Task Import_IgdbThrows_ReturnsUnavailable()
         {
             _import.Setup(i => i.ImportOnDemandGameAsync(It.IsAny<long>())).ThrowsAsync(new HttpRequestException("down"));

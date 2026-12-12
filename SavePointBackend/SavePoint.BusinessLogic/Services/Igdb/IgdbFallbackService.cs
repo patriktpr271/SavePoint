@@ -72,7 +72,8 @@ namespace SavePoint.BusinessLogic.Services.Igdb
             if (known.TryGetValue(igdbId, out var existingId))
                 return new IgdbImportOutcome(IgdbFallbackStatus.Ok, existingId);
 
-            if (!_gate.TryTakeDailyImport())
+            // Only imports that succeed count: requests for games IGDB doesn't have must not use up the cap.
+            if (!_gate.HasDailyImportLeft())
                 return new IgdbImportOutcome(IgdbFallbackStatus.QuotaExceeded, null);
 
             using var slot = await _gate.TryEnterAsync(ct);
@@ -84,6 +85,7 @@ namespace SavePoint.BusinessLogic.Services.Igdb
                 var id = await _import.ImportOnDemandGameAsync(igdbId);
                 if (id == null)
                     return new IgdbImportOutcome(IgdbFallbackStatus.NotFound, null);
+                _gate.TryTakeDailyImport();
                 _logger.LogInformation("Imported IGDB game {IgdbId} on demand as {GameId}", igdbId, id);
                 return new IgdbImportOutcome(IgdbFallbackStatus.Ok, id);
             }

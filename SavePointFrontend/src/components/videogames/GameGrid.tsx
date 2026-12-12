@@ -17,6 +17,8 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
   const [loading, setLoading] = useState(true);
   const [paginationLoading, setPaginationLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The search term the shown results (and totalCount) belong to.
+  const [resultsSearch, setResultsSearch] = useState<string | undefined>(undefined);
   const [pagination, setPagination] = useState({
     pageNumber: 1,
     pageSize: 24, // More games per page since we have full screen
@@ -74,6 +76,7 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
 
       const data: GameSearchResponse = await response.json();
       setGames(data.items);
+      setResultsSearch(filters.search);
       setPagination({
         pageNumber: data.pageNumber,
         pageSize: data.pageSize,
@@ -132,7 +135,7 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
     filters.toYear === undefined;
   const igdb = useIgdbFallback(
     filters.search ?? '',
-    loading || paginationLoading || error ? null : pagination.totalCount,
+    loading || paginationLoading || error || resultsSearch !== filters.search ? null : pagination.totalCount,
     onlySearch && pagination.pageNumber === 1,
   );
   const dialog = useGameDialog();

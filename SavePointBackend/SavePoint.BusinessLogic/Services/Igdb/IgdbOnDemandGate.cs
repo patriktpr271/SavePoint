@@ -39,21 +39,36 @@ namespace SavePoint.BusinessLogic.Services.Igdb
             return await _slots.WaitAsync(_options.SlotWait, ct) ? new Slot(_slots) : null;
         }
 
+        /// <summary>Whether today's cap still allows an import (without counting one).</summary>
+        public bool HasDailyImportLeft()
+        {
+            lock (_dayLock)
+            {
+                RollOverDay();
+                return _importsToday < _options.ImportsPerDay;
+            }
+        }
+
         /// <summary>Counts one import against today's cap; false once the cap is reached.</summary>
         public bool TryTakeDailyImport()
         {
-            var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
             lock (_dayLock)
             {
-                if (today != _day)
-                {
-                    _day = today;
-                    _importsToday = 0;
-                }
+                RollOverDay();
                 if (_importsToday >= _options.ImportsPerDay)
                     return false;
                 _importsToday++;
                 return true;
+            }
+        }
+
+        private void RollOverDay()
+        {
+            var today = DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime);
+            if (today != _day)
+            {
+                _day = today;
+                _importsToday = 0;
             }
         }
 
