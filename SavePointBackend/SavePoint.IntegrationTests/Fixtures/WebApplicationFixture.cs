@@ -20,7 +20,10 @@ namespace SavePoint.IntegrationTests.Fixtures
 
         public WebApplicationFixture()
         {
-            _useInMemoryDatabase = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+            // SQLite in memory by default; set SAVEPOINT_TEST_POSTGRES to a PostgreSQL connection
+            // string to run the suite against a real database instead.
+            var postgres = Environment.GetEnvironmentVariable("SAVEPOINT_TEST_POSTGRES");
+            _useInMemoryDatabase = string.IsNullOrWhiteSpace(postgres);
             
             if (_useInMemoryDatabase)
             {
@@ -29,7 +32,7 @@ namespace SavePoint.IntegrationTests.Fixtures
             }
             else
             {
-                _connectionString = $"Server=(localdb)\\mssqllocaldb;Database=SavePointIntegrationTest_{Guid.NewGuid()};Trusted_Connection=true;MultipleActiveResultSets=true";
+                _connectionString = postgres;
             }
         }
 
@@ -53,10 +56,16 @@ namespace SavePoint.IntegrationTests.Fixtures
 
             builder.ConfigureServices(services =>
             {
-                var descriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>));
-                if (descriptor != null)
+                // Remove the app's PostgreSQL registration. Since EF Core 9 the provider setup lives in
+                // IDbContextOptionsConfiguration<T> as well as DbContextOptions<T>; both must go, or
+                // two providers end up registered.
+                var dbDescriptors = services
+                    .Where(d => d.ServiceType == typeof(DbContextOptions<ApplicationDbContext>) ||
+                                d.ServiceType == typeof(Microsoft.EntityFrameworkCore.Infrastructure.IDbContextOptionsConfiguration<ApplicationDbContext>))
+                    .ToList();
+                foreach (var dbDescriptor in dbDescriptors)
                 {
-                    services.Remove(descriptor);
+                    services.Remove(dbDescriptor);
                 }
 
                 var hangfireServices = services
@@ -82,7 +91,7 @@ namespace SavePoint.IntegrationTests.Fixtures
                 {
                     services.AddDbContext<ApplicationDbContext>(options =>
                     {
-                        options.UseSqlServer(_connectionString!);
+                        options.UseNpgsql(_connectionString!);
                     });
                 }
 
@@ -130,7 +139,7 @@ namespace SavePoint.IntegrationTests.Fixtures
                 .RuleFor(g => g.Rating, f => f.Random.Double(1, 10))
                 .RuleFor(g => g.ReleaseDate, f => f.Date.Past(10))
                 .RuleFor(g => g.CoverUrl, f => f.Image.PicsumUrl())
-                .RuleFor(g => g.ExternalId, f => f.Random.Long(1000, 9999))
+                .RuleFor(g => g.ExternalId, f => 1000L + f.IndexFaker) // unique: random ids collided now and then
                 .RuleFor(g => g.CreatedAt, f => DateTime.UtcNow)
                 .RuleFor(g => g.UpdatedAt, f => DateTime.UtcNow);
 

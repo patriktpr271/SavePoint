@@ -5,6 +5,10 @@ export interface GameCardDto {
   rating: number; 
   releaseDate: string; 
   popularityScore?: number; 
+  /** Steam app id when the game is on Steam: "Play" opens steam://rungameid/<id>. */
+  steamAppId?: number | null;
+  /** Adult (sexual) content: only listed for users who turned on "Show adult games". */
+  isAdult?: boolean;
 }
 
 export interface GameDetailDto extends GameCardDto {
@@ -30,27 +34,23 @@ export interface PopularityType {
   id: number;
   name: string;
   description: string;
-  icon: string;
 }
 
 export const POPULARITY_TYPES: PopularityType[] = [
   {
     id: 1,
-    name: "Visits",
-    description: "Most visited games on our platform",
-    icon: "👁️"
+    name: "Most visited",
+    description: "The games people are looking up on SavePoint",
   },
   {
     id: 2,
-    name: "Want to Play",
-    description: "Games most added to wishlists",
-    icon: "⭐"
+    name: "Most wanted",
+    description: "Added to the most Want to Play lists",
   },
   {
     id: 5,
-    name: "24hr Peak Players",
-    description: "Games with highest player count in last 24h",
-    icon: "🔥"
+    name: "Most played today",
+    description: "Highest player counts in the last 24 hours",
   }
 ];
 
@@ -65,10 +65,14 @@ export interface UserListDto {
   updatedAt?: string;
   userId: string;
   userName?: string;
-  gameCount: number;
-  upvotes: number;
-  downvotes: number;
-  userVote?: boolean;
+  itemCount: number;
+  upvoteCount: number;
+  downvoteCount: number;
+  currentUserVote?: boolean | null;
+  currentUserHasReported?: boolean;
+  /** Adult games left out of `games` because the viewer didn't turn on adult games. */
+  hiddenAdultCount?: number;
+  userDisplayName?: string;
   games?: GameCardDto[];
 }
 
@@ -137,4 +141,26 @@ export interface UpdateReviewDto {
 export interface ReviewStatisticsDto {
   totalReviews: number;
   averageRating: number;
+}
+
+export type SentimentLabel = 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | 'MIXED';
+
+export interface ReviewSentimentDto {
+  reviewId: string;
+  sentiment: SentimentLabel;
+  positive: number;
+  negative: number;
+  neutral: number;
+  mixed: number;
+  analyzedAt: string;
+}
+
+export interface TopGamesSnapshotDto {
+  generatedAt: string;
+  popularityType: number;
+  source: string;
+  data: {
+    items?: GameCardDto[];
+    totalCount?: number;
+  };
 }

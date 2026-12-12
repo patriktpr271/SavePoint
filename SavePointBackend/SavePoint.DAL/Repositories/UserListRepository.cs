@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SavePoint.DAL.Contexts;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Common;
@@ -14,6 +14,21 @@ namespace SavePoint.DAL.Repositories
 		{
 			_context = context;
 		}
+
+		public Task<List<UserList>> GetListsAwaitingModerationAsync(int take) =>
+			_context.UserLists.AsNoTracking()
+				.Where(ul => ul.ModerationCheckedAt == null)
+				.OrderBy(ul => ul.CreatedAt)
+				.ThenBy(ul => ul.Id)
+				.Take(take)
+				.ToListAsync();
+
+		public Task SetModerationResultAsync(Guid listId, string? flag, DateTime checkedAt) =>
+			_context.UserLists
+				.Where(ul => ul.Id == listId)
+				.ExecuteUpdateAsync(s => s
+					.SetProperty(ul => ul.ModerationFlag, flag)
+					.SetProperty(ul => ul.ModerationCheckedAt, checkedAt));
 
 		public async Task<UserList?> GetByIdAsync(Guid id)
 		{
@@ -72,7 +87,8 @@ namespace SavePoint.DAL.Repositories
 			// Apply search filter
 			if (!string.IsNullOrWhiteSpace(search))
 			{
-				query = query.Where(ul => ul.Name.Contains(search) || ul.Description.Contains(search));
+				var term = search.ToLower();
+				query = query.Where(ul => ul.Name.ToLower().Contains(term) || ul.Description.ToLower().Contains(term));
 			}
 
 			// Apply sorting
@@ -138,6 +154,16 @@ namespace SavePoint.DAL.Repositories
 		{
 			return await _context.UserListItems
 				.AnyAsync(uli => uli.UserListId == listId && uli.GameId == gameId);
+		}
+
+		public Task<int> CountUserListsAsync(string userId)
+		{
+			return _context.UserLists.CountAsync(ul => ul.UserId == userId);
+		}
+
+		public Task<int> CountListItemsAsync(Guid listId)
+		{
+			return _context.UserListItems.CountAsync(uli => uli.UserListId == listId);
 		}
 
 		public async Task<UserListItem?> GetListItemAsync(Guid listId, Guid gameId)

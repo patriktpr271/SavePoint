@@ -5,6 +5,7 @@ using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Lists;
 using SavePoint.Common.Exceptions;
 using SavePoint.Entities.Users;
+using SavePoint.Host.Services;
 
 namespace SavePoint.Host.Controllers
 {
@@ -63,7 +64,7 @@ namespace SavePoint.Host.Controllers
 			var currentUserId = await GetCurrentUserIdOrNullAsync();
 			
 			var list = includeGames 
-				? await _userListService.GetListWithGamesAsync(id, currentUserId)
+				? await _userListService.GetListWithGamesAsync(id, currentUserId, await _userManager.ShowsAdultGamesAsync(User))
 				: await _userListService.GetListByIdAsync(id, currentUserId);
 
 			return Ok(list);
@@ -142,7 +143,8 @@ namespace SavePoint.Host.Controllers
 		[HttpGet("{id:guid}/games/{gameId:guid}/check")]
 		public async Task<IActionResult> CheckGameInList(Guid id, Guid gameId)
 		{
-			var isInList = await _userListService.IsGameInListAsync(id, gameId);
+			var currentUserId = await GetCurrentUserIdOrNullAsync();
+			var isInList = await _userListService.IsGameInListAsync(id, gameId, currentUserId);
 			return Ok(new { isInList });
 		}
 
@@ -171,6 +173,19 @@ namespace SavePoint.Host.Controllers
 			}
 
 			return Ok(new { message = "Vote removed successfully" });
+		}
+
+		#endregion
+
+		#region Reporting
+
+		[HttpPost("{id:guid}/report")]
+		[Authorize]
+		public async Task<IActionResult> ReportList(Guid id, [FromBody] ReportListDto dto)
+		{
+			var currentUserId = await GetCurrentUserIdAsync();
+			await _userListService.ReportListAsync(id, dto, currentUserId);
+			return NoContent();
 		}
 
 		#endregion

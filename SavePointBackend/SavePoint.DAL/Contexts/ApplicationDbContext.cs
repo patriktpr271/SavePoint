@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+﻿using SavePoint.Entities.Admin;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SavePoint.Entities.Users;
 using SavePoint.Entities.Games;
@@ -12,6 +13,13 @@ namespace SavePoint.DAL.Contexts
 {
     public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     {
+        static ApplicationDbContext()
+        {
+            // Store DateTime as PostgreSQL "timestamp without time zone", like SQL Server's datetime2 did,
+            // so existing code (UtcNow values, DateTime.MinValue for "no release date") works unchanged.
+            AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+        }
+
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
         {
         }
@@ -31,20 +39,96 @@ namespace SavePoint.DAL.Contexts
         public DbSet<UserList> UserLists { get; set; }
         public DbSet<UserListItem> UserListItems { get; set; }
         public DbSet<UserListVote> UserListVotes { get; set; }
+        public DbSet<ListReport> ListReports { get; set; }
 
         // Job Management
         public DbSet<ImportJobRun> ImportJobRuns { get; set; }
         public DbSet<ImportStatistics> ImportStatistics { get; set; }
 
+        // Admin area
+        public DbSet<AdminAuditEntry> AdminAuditEntries { get; set; }
+        public DbSet<SavePoint.Entities.Steam.SteamLibraryGame> SteamLibraryGames { get; set; }
+        public DbSet<SavePoint.Entities.Psn.PsnLibraryGame> PsnLibraryGames { get; set; }
+        public DbSet<SavePoint.Entities.Psn.PsnLibraryTitle> PsnLibraryTitles { get; set; }
+        public DbSet<GamePsnTitle> GamePsnTitles { get; set; }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            // ========= Accounts and admin =========
+            modelBuilder.Entity<ApplicationUser>(entity =>
+            {
+                // Lets the clean-up job find old unconfirmed accounts without a table scan.
+                entity.HasIndex(u => new { u.EmailConfirmed, u.CreatedAt });
+                entity.Property(u => u.SteamId).HasMaxLength(20);
+                entity.HasIndex(u => u.SteamId).IsUnique();
+                // Not unique: one PlayStation account may be linked by several SavePoint users.
+                entity.Property(u => u.PsnAccountId).HasMaxLength(32);
+                entity.Property(u => u.PsnOnlineId).HasMaxLength(16);
+                entity.HasIndex(u => u.PsnAccountId);
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Steam.SteamLibraryGame>(entity =>
+            {
+                entity.HasKey(s => s.Id);
+                entity.HasIndex(s => new { s.UserId, s.GameId }).IsUnique();
+                entity.Property(s => s.UserId).IsRequired();
+                entity.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(s => s.Game).WithMany().HasForeignKey(s => s.GameId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Psn.PsnLibraryGame>(entity =>
+            {
+                entity.HasKey(p => p.Id);
+                entity.Property(p => p.UserId).IsRequired();
+                entity.Property(p => p.Name).IsRequired();
+                entity.Property(p => p.NpCommunicationId).HasMaxLength(32);
+                entity.Property(p => p.Platform).HasMaxLength(8);
+                entity.Property(p => p.NpServiceName).HasMaxLength(8);
+                entity.HasIndex(p => new { p.UserId, p.NpCommunicationId })
+                    .IsUnique()
+                    .HasFilter("\"NpCommunicationId\" IS NOT NULL");
+                entity.HasIndex(p => p.GameId);
+                entity.HasOne(p => p.User).WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(p => p.Game).WithMany().HasForeignKey(p => p.GameId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<SavePoint.Entities.Psn.PsnLibraryTitle>(entity =>
+            {
+                entity.HasKey(t => t.Id);
+                entity.Property(t => t.UserId).IsRequired();
+                entity.Property(t => t.TitleId).HasMaxLength(12).IsRequired();
+                entity.HasIndex(t => new { t.UserId, t.TitleId }).IsUnique();
+                entity.HasOne(t => t.PsnLibraryGame).WithMany(p => p.Titles).HasForeignKey(t => t.PsnLibraryGameId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<GamePsnTitle>(entity =>
+            {
+                entity.HasKey(t => new { t.GameId, t.TitleId });
+                entity.Property(t => t.TitleId).HasMaxLength(12);
+                entity.HasIndex(t => t.TitleId);
+                entity.HasOne(t => t.Game).WithMany(g => g.PsnTitles).HasForeignKey(t => t.GameId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<AdminAuditEntry>(entity =>
+            {
+                entity.HasKey(a => a.Id);
+                entity.Property(a => a.ActorUserId).HasMaxLength(450);
+                entity.Property(a => a.ActorUserName).HasMaxLength(256);
+                entity.Property(a => a.Action).HasMaxLength(50);
+                entity.Property(a => a.TargetUserId).HasMaxLength(450);
+                entity.Property(a => a.TargetUserName).HasMaxLength(256);
+                entity.Property(a => a.Details).HasMaxLength(1000);
+                entity.HasIndex(a => a.CreatedAt);
+            });
 
             // ========= API Entities =========
             modelBuilder.Entity<Game>(entity =>
             {
                 entity.HasKey(g => g.Id);
                 entity.HasIndex(g => g.ExternalId).IsUnique();
+                entity.HasIndex(g => g.SteamAppId);
             });
 
             modelBuilder.Entity<Genre>(entity =>
@@ -175,6 +259,25 @@ namespace SavePoint.DAL.Contexts
                     .WithMany(u => u.UserListVotes)
                     .HasForeignKey(ulv => ulv.UserId)
                     .OnDelete(DeleteBehavior.NoAction); // Prevent cascading delete conflicts
+            });
+
+            // ========= List Report =========
+            modelBuilder.Entity<ListReport>(entity =>
+            {
+                entity.HasKey(r => r.Id);
+                entity.HasIndex(r => new { r.UserListId, r.ReporterUserId }).IsUnique();
+                entity.HasIndex(r => new { r.ResolvedAt, r.UserListId });
+
+                entity.HasOne(r => r.UserList)
+                    .WithMany(ul => ul.Reports)
+                    .HasForeignKey(r => r.UserListId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                // Like votes: no cascade from the user, so a user delete must remove their reports first.
+                entity.HasOne(r => r.Reporter)
+                    .WithMany()
+                    .HasForeignKey(r => r.ReporterUserId)
+                    .OnDelete(DeleteBehavior.NoAction);
             });
 
 			// ========= Popularity =========

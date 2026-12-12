@@ -7,9 +7,14 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 	{
 		// List management
 		Task<UserListDto> GetListByIdAsync(Guid id, string? currentUserId = null);
-		Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null);
+		/// <summary>
+		/// The list with its games. Adult games in someone else's list are left out (and counted in HiddenAdultCount)
+		/// unless the viewer opted in; owners always see their whole list.
+		/// </summary>
+		Task<UserListDto> GetListWithGamesAsync(Guid id, string? currentUserId = null, bool viewerShowsAdult = false);
 		Task<List<UserListDto>> GetUserListsAsync(string userId, string? currentUserId = null);
 		Task<PagedResult<UserListDto>> GetPublicListsAsync(int pageNumber = 1, int pageSize = 20, string? search = null, string? sortBy = null, string? currentUserId = null);
+		Task ReportListAsync(Guid listId, ReportListDto dto, string reporterUserId);
 		Task<UserListDto> CreateListAsync(CreateUserListDto dto, string userId);
 		Task<UserListDto> UpdateListAsync(Guid id, UpdateUserListDto dto, string userId);
 		Task DeleteListAsync(Guid id, string userId);
@@ -17,7 +22,7 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
 		// Game management in lists
 		Task AddGameToListAsync(Guid listId, Guid gameId, string userId);
 		Task RemoveGameFromListAsync(Guid listId, Guid gameId, string userId);
-		Task<bool> IsGameInListAsync(Guid listId, Guid gameId);
+		Task<bool> IsGameInListAsync(Guid listId, Guid gameId, string? currentUserId = null);
 
 		// Voting
 		Task VoteOnListAsync(Guid listId, bool isUpvote, string userId);

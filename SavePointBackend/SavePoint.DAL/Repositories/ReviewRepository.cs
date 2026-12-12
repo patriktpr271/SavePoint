@@ -104,7 +104,7 @@ namespace SavePoint.DAL.Repositories
                 .CountAsync(r => r.GameId == gameId);
         }
 
-        public async Task<(IEnumerable<Review> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null)
+        public async Task<(IEnumerable<Review> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null, bool includeAdult = true)
         {
             var query = _context.Reviews
                 .Include(r => r.User)
@@ -116,6 +116,9 @@ namespace SavePoint.DAL.Repositories
 
             if (!string.IsNullOrEmpty(userId))
                 query = query.Where(r => r.UserId == userId);
+
+            if (!includeAdult)
+                query = query.Where(r => !r.Game.IsAdult);
 
             var totalCount = await query.CountAsync();
 

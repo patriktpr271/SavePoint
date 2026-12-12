@@ -27,7 +27,9 @@ describe('GameCard Component', () => {
     render(<GameCard game={mockGame} />);
 
     expect(screen.getByText(mockGame.name)).toBeInTheDocument();
-    expect(screen.getByText('95.5/10')).toBeInTheDocument();
+    // The rating is shown as a pill on the cover; the full "out of 10" wording is in the accessible name.
+    expect(screen.getByText('95.5')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /rated 95.5 out of 10/i })).toBeInTheDocument();
     expect(screen.getByText('2017')).toBeInTheDocument();
   });
 
@@ -59,7 +61,7 @@ describe('GameCard Component', () => {
     render(<GameCard game={gameWithoutCover} />);
 
     const image = screen.getByAltText(mockGame.name) as HTMLImageElement;
-    expect(image.src).toContain('placeholder-game.jpg');
+    expect(image.src).toContain('placeholder-game.svg');
   });
 
   it('opens modal when card is clicked', async () => {
@@ -75,11 +77,11 @@ describe('GameCard Component', () => {
     }
   });
 
-  it('applies cursor-pointer class for interactive feedback', () => {
+  it('is a keyboard-reachable button with pointer feedback', () => {
     render(<GameCard game={mockGame} />);
 
     const image = screen.getByRole('img', { name: mockGame.name });
-    const card = image.closest('[class*="card"]');
+    const card = image.closest('button');
     expect(card).toHaveClass('cursor-pointer');
   });
 });

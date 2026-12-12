@@ -81,8 +81,8 @@ const ReviewForm: React.FC<ReviewFormProps> = ({
             type="button"
             className={`text-2xl transition-colors ${
               star <= rating 
-                ? 'text-yellow-400 hover:text-yellow-500' 
-                : 'text-gray-300 hover:text-yellow-300'
+                ? 'text-warning hover:text-warning' 
+                : 'text-base-content/25 hover:text-warning'
             }`}
             onClick={() => setRating(star)}
           >
@@ -97,11 +97,11 @@ const ReviewForm: React.FC<ReviewFormProps> = ({
   };
 
   return (
-    <div className="card bg-base-100 shadow-lg border border-base-300">
-      <div className="card-body">
-        <h3 className="card-title text-lg">
-          {isEdit ? 'Edit Your Review' : 'Write a Review'}
-        </h3>
+    <div>
+      <div className="space-y-1">
+        <h2 className="mb-4 pr-8 text-2xl">
+          {isEdit ? 'Edit your review' : 'Write a review'}
+        </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Rating Section */}
@@ -138,8 +138,8 @@ const ReviewForm: React.FC<ReviewFormProps> = ({
 
           {/* Error Messages */}
           {error && (
-            <div className="alert alert-error">
-              <svg className="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
+            <div role="alert" className="flex gap-3 rounded-[var(--radius-field)] border-l-4 border-error bg-error/10 p-3">
+              <svg className="mt-0.5 h-5 w-5 shrink-0 stroke-current" fill="none" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
               <span className="text-sm">{error}</span>
@@ -148,12 +148,12 @@ const ReviewForm: React.FC<ReviewFormProps> = ({
 
           {/* Validation Errors */}
           {validationErrors && (
-            <div className="alert alert-warning">
-              <svg className="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24">
+            <div role="alert" className="flex gap-3 rounded-[var(--radius-field)] border-l-4 border-warning bg-warning/10 p-3">
+              <svg className="mt-0.5 h-5 w-5 shrink-0 stroke-current" fill="none" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
               </svg>
               <div>
-                <div className="font-bold">Validation Errors:</div>
+                <p className="font-semibold">Please fix the following:</p>
                 <ul className="text-sm mt-1 space-y-1">
                   {Object.entries(validationErrors).map(([field, errors]) =>
                     errors.map((err, idx) => (
@@ -168,7 +168,7 @@ const ReviewForm: React.FC<ReviewFormProps> = ({
           )}
 
           {/* Form Actions */}
-          <div className="card-actions justify-end gap-2">
+          <div className="flex justify-end gap-2">
             <button
               type="button"
               className="btn btn-ghost"

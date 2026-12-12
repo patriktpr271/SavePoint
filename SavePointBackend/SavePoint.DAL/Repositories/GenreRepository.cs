@@ -23,7 +23,7 @@ namespace SavePoint.DAL.Repositories
 		{
 			var externalIdsList = externalIds.ToList();
 			return await _context.Genres
-				.Where(g => externalIdsList.Contains((long)g.ExternalId))
+				.Where(g => g.ExternalId.HasValue && externalIdsList.Contains(g.ExternalId.Value))
 				.ToListAsync();
 		}
 

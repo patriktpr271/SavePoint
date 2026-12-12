@@ -5,6 +5,8 @@ using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Reviews;
 using SavePoint.Common.Exceptions;
 using SavePoint.Entities.Users;
+using SavePoint.Host.Services;
+using SavePoint.Host.Services.Sentiment;
 
 namespace SavePoint.Host.Controllers
 {
@@ -14,11 +16,16 @@ namespace SavePoint.Host.Controllers
 	{
 		private readonly IReviewService _reviewService;
 		private readonly UserManager<ApplicationUser> _userManager;
+		private readonly IReviewSentimentService _sentiment;
 
-		public ReviewController(IReviewService reviewService, UserManager<ApplicationUser> userManager)
+		public ReviewController(
+			IReviewService reviewService,
+			UserManager<ApplicationUser> userManager,
+			IReviewSentimentService sentiment)
 		{
 			_reviewService = reviewService;
 			_userManager = userManager;
+			_sentiment = sentiment;
 		}
 
 		private async Task<string> GetCurrentUserIdAsync()
@@ -46,9 +53,7 @@ namespace SavePoint.Host.Controllers
 			if (pageSize < 1 || pageSize > 50) pageSize = 20;
 
 			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, gameId);
-			
-			// Return as an anonymous object instead of tuple for proper JSON serialization
-			return Ok(new 
+			return Ok(new
 			{
 				Reviews = result.Reviews,
 				TotalCount = result.TotalCount
@@ -89,10 +94,10 @@ namespace SavePoint.Host.Controllers
 			if (pageNumber < 1) pageNumber = 1;
 			if (pageSize < 1 || pageSize > 50) pageSize = 20;
 
-			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, null, userId);
-			
-			// Return as an anonymous object instead of tuple for proper JSON serialization
-			return Ok(new 
+			// Reviews of adult games: the author sees them all, other viewers only if they opted in.
+			var includeAdult = _userManager.GetUserId(User) == userId || await _userManager.ShowsAdultGamesAsync(User);
+			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, null, userId, includeAdult);
+			return Ok(new
 			{
 				Reviews = result.Reviews,
 				TotalCount = result.TotalCount
@@ -111,9 +116,7 @@ namespace SavePoint.Host.Controllers
 			if (pageSize < 1 || pageSize > 50) pageSize = 20;
 
 			var result = await _reviewService.GetPagedAsync(pageNumber, pageSize, null, currentUserId);
-			
-			// Return as an anonymous object instead of tuple for proper JSON serialization
-			return Ok(new 
+			return Ok(new
 			{
 				Reviews = result.Reviews,
 				TotalCount = result.TotalCount
@@ -141,6 +144,10 @@ namespace SavePoint.Host.Controllers
 		{
 			var currentUserId = await GetCurrentUserIdAsync();
 			var createdReview = await _reviewService.CreateAsync(dto, currentUserId);
+
+			// Fire-and-forget sentiment publish. Failures are logged inside the service.
+			await _sentiment.PublishAsync(createdReview.Id, createdReview.Content ?? string.Empty);
+
 			return CreatedAtAction(nameof(GetReview), new { id = createdReview.Id }, createdReview);
 		}
 
@@ -160,6 +167,22 @@ namespace SavePoint.Host.Controllers
 			var currentUserId = await GetCurrentUserIdAsync();
 			await _reviewService.DeleteAsync(id, currentUserId);
 			return NoContent();
+		}
+
+		[HttpGet("{id:guid}/sentiment")]
+		public async Task<IActionResult> GetReviewSentiment(Guid id)
+		{
+			// 204 = feature switched off in this deployment; the frontend stops asking.
+			if (!_sentiment.IsEnabled)
+				return NoContent();
+
+			var result = await _sentiment.GetAsync(id);
+			if (result == null)
+			{
+				// 202 = "still being processed"
+				return StatusCode(202, new { message = "Sentiment not available yet" });
+			}
+			return Ok(result);
 		}
 
 		#endregion

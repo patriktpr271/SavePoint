@@ -1,0 +1,108 @@
+# SavePoint, run the same way as on the home server: one app container (API + frontend)
+# and PostgreSQL on an internal network with no internet access.
+#
+#   cp .env.example .env      # then fill in the values (never commit .env)
+#   docker compose up -d --build
+#   open http://localhost:8084
+#
+# The app is published on 127.0.0.1 only; on the server, Caddy is the only way in.
+name: savepoint
+
+services:
+  db:
+    image: postgres:17.11-alpine
+    container_name: savepoint-db
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Budapest
+      POSTGRES_DB: savepoint
+      POSTGRES_USER: savepoint
+      POSTGRES_PASSWORD: ${SAVEPOINT_DB_PASSWORD:?Set SAVEPOINT_DB_PASSWORD in .env}
+    volumes:
+      - savepoint-db:/var/lib/postgresql/data
+    networks:
+      - savepoint-db
+    mem_limit: 256m
+    # Limits so a flood against SavePoint can't starve the rest of the server.
+    cpus: 1.0
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+    # The entrypoint starts as root, fixes data-folder ownership, then drops to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U savepoint -d savepoint"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: savepoint:local
+    container_name: savepoint
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 640m
+    cpus: 1.5
+    pids_limit: 200
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    ports:
+      - "127.0.0.1:8084:8080"
+    environment:
+      TZ: Europe/Budapest
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=savepoint;Username=savepoint;Password=${SAVEPOINT_DB_PASSWORD}
+      IGDB__ClientId: ${IGDB_CLIENT_ID:-}
+      IGDB__ClientSecret: ${IGDB_CLIENT_SECRET:-}
+      Steam__ApiKey: ${STEAM_API_KEY:-}
+      Psn__Npsso: ${PSN_NPSSO:-}
+      Admin__UserName: ${SAVEPOINT_ADMIN_USERNAME:-admin}
+      Admin__Email: ${SAVEPOINT_ADMIN_EMAIL:-}
+      Admin__Password: ${SAVEPOINT_ADMIN_PASSWORD:-}
+      # Requests from the host (Caddy, or your browser locally) arrive from this network's gateway.
+      App__TrustedProxies: 172.30.84.1
+      # Host names the app answers to (the container health check uses 127.0.0.1).
+      AllowedHosts: localhost;127.0.0.1
+      # Public address, used for the links in account emails.
+      App__PublicUrl: ${SAVEPOINT_PUBLIC_URL:-http://localhost:8084}
+      # Account emails through Brevo's SMTP relay. With no host set, nothing is sent and
+      # sign-up works without email confirmation.
+      Email__Host: ${SAVEPOINT_SMTP_HOST:-}
+      Email__Port: ${SAVEPOINT_SMTP_PORT:-587}
+      Email__Username: ${SAVEPOINT_SMTP_USERNAME:-}
+      Email__Password: ${SAVEPOINT_SMTP_PASSWORD:-}
+      Email__FromAddress: ${SAVEPOINT_EMAIL_FROM:-}
+    volumes:
+      - ./savepoint-data:/data
+    networks:
+      - savepoint
+      - savepoint-db
+
+networks:
+  # Outgoing internet for the IGDB import.
+  savepoint:
+    ipam:
+      config:
+        - subnet: 172.30.84.0/24
+          gateway: 172.30.84.1
+  # Database only: no route to the internet.
+  savepoint-db:
+    internal: true
+
+volumes:
+  savepoint-db:

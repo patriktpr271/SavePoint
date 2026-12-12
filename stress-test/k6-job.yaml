@@ -1,0 +1,35 @@
+# k6 terhelésteszt Job - a klaszteren belül fut, így nem az ALB/internet
+# a szűk keresztmetszet, hanem maga az alkalmazás.
+#
+# A k6-script.js-t a run-stress-test.sh tölti be ConfigMap-ként (k6-script).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: k6-stress-test
+  namespace: savepoint
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: k6-stress-test
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: k6
+          image: grafana/k6:latest
+          command: ["k6", "run", "/scripts/k6-script.js"]
+          # Ha az ALB-n keresztül akarsz tesztelni, itt add meg az env-eket:
+          # env:
+          #   - name: BACKEND_URL
+          #     value: http://<ALB_DNS>
+          #   - name: LOOKUP_URL
+          #     value: http://<ALB_DNS>
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+      volumes:
+        - name: script
+          configMap:
+            name: k6-script

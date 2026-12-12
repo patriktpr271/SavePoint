@@ -1,27 +1,25 @@
-﻿using Microsoft.AspNetCore.Identity;
+using SavePoint.BusinessLogic.Mappings;
+using Microsoft.AspNetCore.Identity;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using SavePoint.Common.Dtos.Users;
 using SavePoint.Entities.Users;
-using AutoMapper;
 
 namespace SavePoint.BusinessLogic.Services
 {
 	public class UserService : IUserService
 	{
 		private readonly UserManager<ApplicationUser> _userManager;
-		private readonly IMapper _mapper;
 		private readonly IUserListService _userListService;
 
-		public UserService(UserManager<ApplicationUser> userManager, IMapper mapper, IUserListService userListService)
+		public UserService(UserManager<ApplicationUser> userManager, IUserListService userListService)
 		{
 			_userManager = userManager;
-			_mapper = mapper;
 			_userListService = userListService;
 		}
 
 		public async Task<IdentityResult> RegisterAsync(RegisterDto dto)
 		{
-			var user = _mapper.Map<ApplicationUser>(dto);
+			var user = dto.ToNewUser();
 			var result = await _userManager.CreateAsync(user, dto.Password);
 			
 			// If user creation was successful, create default lists

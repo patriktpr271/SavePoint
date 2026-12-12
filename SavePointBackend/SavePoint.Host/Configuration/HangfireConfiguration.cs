@@ -1,6 +1,6 @@
 using Hangfire;
 using Hangfire.Dashboard;
-using Hangfire.SqlServer;
+using Hangfire.PostgreSql;
 
 namespace SavePoint.Host.Configuration
 {
@@ -27,26 +27,26 @@ namespace SavePoint.Host.Configuration
             // Get connection string
             var connectionString = configuration.GetConnectionString("DefaultConnection");
 
-            // Add Hangfire services with SQL Server storage
+            // Hangfire keeps its jobs in the same PostgreSQL database, in its own schema.
             services.AddHangfire(config =>
                 config
                     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
                     .UseSimpleAssemblyNameTypeSerializer()
                     .UseRecommendedSerializerSettings()
-                    .UseSqlServerStorage(connectionString, new SqlServerStorageOptions
-                    {
-                        CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
-                        SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
-                        QueuePollInterval = TimeSpan.Zero,
-                        UseRecommendedIsolationLevel = true,
-                        DisableGlobalLocks = true,
-                        SchemaName = "HangFire"
-                    }));
+                    .UsePostgreSqlStorage(
+                        options => options.UseNpgsqlConnection(connectionString),
+                        new PostgreSqlStorageOptions
+                        {
+                            SchemaName = "hangfire",
+                            QueuePollInterval = TimeSpan.FromSeconds(15),
+                            InvisibilityTimeout = TimeSpan.FromMinutes(30),
+                            PrepareSchemaIfNecessary = true,
+                        }));
 
-            // Add the processing server as hosted service
+            // Few workers by default: imports are I/O-bound and the home server is memory-tight.
             services.AddHangfireServer(options =>
             {
-                options.WorkerCount = Environment.ProcessorCount;
+                options.WorkerCount = configuration.GetValue("Hangfire:WorkerCount", 2);
                 options.Queues = new[] { "default", "import" };
             });
 
@@ -72,7 +72,8 @@ namespace SavePoint.Host.Configuration
             // Configure Hangfire Dashboard with authentication
             app.UseHangfireDashboard("/hangfire", new DashboardOptions
             {
-                Authorization = new[] { new HangfireDashboardAuthorizationFilter() },
+                Authorization = new[] { new HangfireDashboardAuthorizationFilter(
+                    app.Services.GetRequiredService<AccountOptions>().RequireAdminTwoFactor) },
                 DashboardTitle = "SavePoint Background Jobs"
             });
 
@@ -86,13 +87,20 @@ namespace SavePoint.Host.Configuration
     /// </summary>
     public class HangfireDashboardAuthorizationFilter : IDashboardAuthorizationFilter
     {
+        private readonly bool _requireTwoFactor;
+
+        public HangfireDashboardAuthorizationFilter(bool requireTwoFactor)
+        {
+            _requireTwoFactor = requireTwoFactor;
+        }
+
+        // Same rule as the admin API: Admin role, signed in with two-factor (unless switched off).
         public bool Authorize(DashboardContext context)
         {
-            var httpContext = context.GetHttpContext();
-            
-            // Check if user is authenticated and has Admin role
-            return httpContext.User?.Identity?.IsAuthenticated == true && 
-                   httpContext.User.IsInRole("Admin");
+            var user = context.GetHttpContext().User;
+            return user?.Identity?.IsAuthenticated == true
+                && user.IsInRole(SavePoint.BusinessLogic.Services.AdminService.AdminRole)
+                && (!_requireTwoFactor || user.SignedInWithTwoFactor());
         }
     }
 }

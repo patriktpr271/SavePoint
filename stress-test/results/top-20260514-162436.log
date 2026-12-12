@@ -1,0 +1,429 @@
+===== 14:24:48 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+savepoint-backend-f576c8574-d92n9    924m         285Mi           
+savepoint-db-0                       166m         1097Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     2m           72Mi            
+savepoint-reviews-6d56d957b5-rw8jr   2m           98Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1047m        54%      1423Mi          42%         
+ip-10-0-12-100.ec2.internal   252m         13%      2122Mi          63%         
+===== 14:24:55 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+savepoint-backend-f576c8574-d92n9    985m         278Mi           
+savepoint-db-0                       105m         1111Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     1m           72Mi            
+savepoint-reviews-6d56d957b5-rw8jr   2m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1090m        56%      1442Mi          43%         
+ip-10-0-12-100.ec2.internal   317m         16%      2159Mi          65%         
+===== 14:25:03 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+savepoint-backend-f576c8574-d92n9    985m         278Mi           
+savepoint-db-0                       105m         1111Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     1m           72Mi            
+savepoint-reviews-6d56d957b5-rw8jr   2m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1090m        56%      1442Mi          43%         
+ip-10-0-12-100.ec2.internal   317m         16%      2159Mi          65%         
+===== 14:25:11 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 25m          32Mi            
+savepoint-backend-f576c8574-d92n9    930m         296Mi           
+savepoint-db-0                       330m         1119Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     194m         90Mi            
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1244m        64%      1457Mi          43%         
+ip-10-0-12-100.ec2.internal   388m         20%      2163Mi          65%         
+===== 14:25:18 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 25m          32Mi            
+savepoint-backend-f576c8574-d92n9    930m         296Mi           
+savepoint-db-0                       330m         1119Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     194m         90Mi            
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1244m        64%      1457Mi          43%         
+ip-10-0-12-100.ec2.internal   388m         20%      2163Mi          65%         
+===== 14:25:26 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 11m          34Mi            
+savepoint-backend-f576c8574-d92n9    1105m        284Mi           
+savepoint-db-0                       692m         1121Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     80m          99Mi            
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1300m        67%      1470Mi          44%         
+ip-10-0-12-100.ec2.internal   733m         37%      2168Mi          65%         
+===== 14:25:34 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 11m          34Mi            
+savepoint-backend-f576c8574-d92n9    1105m        284Mi           
+savepoint-db-0                       692m         1121Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     80m          99Mi            
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1300m        67%      1470Mi          44%         
+ip-10-0-12-100.ec2.internal   733m         37%      2168Mi          65%         
+===== 14:25:41 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 16m          38Mi            
+savepoint-backend-f576c8574-d92n9    1119m        301Mi           
+savepoint-db-0                       1042m        1123Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     96m          124Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1201m        62%      1481Mi          44%         
+ip-10-0-12-100.ec2.internal   1065m        55%      2172Mi          65%         
+===== 14:25:49 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 16m          38Mi            
+savepoint-backend-f576c8574-d92n9    1119m        301Mi           
+savepoint-db-0                       1042m        1123Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     96m          124Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1201m        62%      1481Mi          44%         
+ip-10-0-12-100.ec2.internal   1065m        55%      2172Mi          65%         
+===== 14:25:57 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          42Mi            
+savepoint-backend-f576c8574-d92n9    1153m        339Mi           
+savepoint-db-0                       1042m        1123Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     20m          123Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1298m        67%      1530Mi          46%         
+ip-10-0-12-100.ec2.internal   1459m        75%      2177Mi          65%         
+===== 14:26:05 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          42Mi            
+savepoint-backend-f576c8574-d92n9    1153m        339Mi           
+savepoint-db-0                       1042m        1123Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     20m          123Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1298m        67%      1530Mi          46%         
+ip-10-0-12-100.ec2.internal   1459m        75%      2177Mi          65%         
+===== 14:26:12 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          43Mi            
+savepoint-backend-f576c8574-d92n9    1153m        339Mi           
+savepoint-db-0                       1558m        1177Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     24m          128Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1204m        62%      1490Mi          44%         
+ip-10-0-12-100.ec2.internal   1713m        88%      2209Mi          66%         
+===== 14:26:20 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          43Mi            
+savepoint-backend-f576c8574-d92n9    1153m        339Mi           
+savepoint-db-0                       1558m        1177Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     24m          128Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1204m        62%      1490Mi          44%         
+ip-10-0-12-100.ec2.internal   1713m        88%      2209Mi          66%         
+===== 14:26:28 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 19m          44Mi            
+savepoint-backend-f576c8574-d92n9    1055m        350Mi           
+savepoint-db-0                       1805m        1229Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          140Mi           
+savepoint-reviews-6d56d957b5-rw8jr   3m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    1048m        54%      1613Mi          48%         
+ip-10-0-12-100.ec2.internal   1854m        96%      2249Mi          67%         
+===== 14:26:36 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 19m          44Mi            
+savepoint-backend-f576c8574-d92n9    1055m        350Mi           
+savepoint-db-0                       1805m        1229Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          140Mi           
+savepoint-reviews-6d56d957b5-rw8jr   3m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    931m         48%      1642Mi          49%         
+ip-10-0-12-100.ec2.internal   1914m        99%      2329Mi          70%         
+===== 14:26:43 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 16m          44Mi            
+savepoint-backend-f576c8574-d92n9    912m         407Mi           
+savepoint-db-0                       1835m        1301Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          152Mi           
+savepoint-reviews-6d56d957b5-rw8jr   3m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    931m         48%      1642Mi          49%         
+ip-10-0-12-100.ec2.internal   1914m        99%      2329Mi          70%         
+===== 14:26:51 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 16m          44Mi            
+savepoint-backend-f576c8574-d92n9    912m         407Mi           
+savepoint-db-0                       1835m        1301Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          152Mi           
+savepoint-reviews-6d56d957b5-rw8jr   3m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    912m         47%      1718Mi          51%         
+ip-10-0-12-100.ec2.internal   1981m        102%     2373Mi          71%         
+===== 14:26:59 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 19m          45Mi            
+savepoint-backend-f576c8574-d92n9    813m         433Mi           
+savepoint-db-0                       1922m        1344Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          152Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    912m         47%      1718Mi          51%         
+ip-10-0-12-100.ec2.internal   1981m        102%     2373Mi          71%         
+===== 14:27:07 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 19m          45Mi            
+savepoint-backend-f576c8574-d92n9    813m         433Mi           
+savepoint-db-0                       1922m        1344Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          152Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    869m         45%      1739Mi          52%         
+ip-10-0-12-100.ec2.internal   1987m        102%     2483Mi          74%         
+===== 14:27:15 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 15m          46Mi            
+savepoint-backend-f576c8574-d92n9    756m         479Mi           
+savepoint-db-0                       1926m        1465Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          175Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           99Mi            
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    869m         45%      1739Mi          52%         
+ip-10-0-12-100.ec2.internal   1987m        102%     2483Mi          74%         
+===== 14:27:22 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 21m          51Mi            
+savepoint-backend-f576c8574-d92n9    739m         493Mi           
+savepoint-db-0                       1934m        1560Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          196Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           103Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    840m         43%      1871Mi          56%         
+ip-10-0-12-100.ec2.internal   1995m        103%     2556Mi          76%         
+===== 14:27:30 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 21m          51Mi            
+savepoint-backend-f576c8574-d92n9    739m         493Mi           
+savepoint-db-0                       1934m        1560Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          196Mi           
+savepoint-reviews-6d56d957b5-rw8jr   5m           103Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    840m         43%      1871Mi          56%         
+ip-10-0-12-100.ec2.internal   1995m        103%     2556Mi          76%         
+===== 14:27:38 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 15m          51Mi            
+savepoint-backend-f576c8574-d92n9    678m         575Mi           
+savepoint-db-0                       1946m        1648Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          210Mi           
+savepoint-reviews-6d56d957b5-rw8jr   8m           103Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    740m         38%      1915Mi          57%         
+ip-10-0-12-100.ec2.internal   1996m        103%     2656Mi          79%         
+===== 14:27:46 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 15m          51Mi            
+savepoint-backend-f576c8574-d92n9    678m         575Mi           
+savepoint-db-0                       1946m        1648Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          210Mi           
+savepoint-reviews-6d56d957b5-rw8jr   8m           103Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    740m         38%      1915Mi          57%         
+ip-10-0-12-100.ec2.internal   1996m        103%     2656Mi          79%         
+===== 14:27:53 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          55Mi            
+savepoint-backend-f576c8574-d92n9    541m         576Mi           
+savepoint-db-0                       1943m        1724Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          231Mi           
+savepoint-reviews-6d56d957b5-rw8jr   9m           106Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    586m         30%      1965Mi          59%         
+ip-10-0-12-100.ec2.internal   2000m        103%     2677Mi          80%         
+===== 14:28:01 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          55Mi            
+savepoint-backend-f576c8574-d92n9    541m         576Mi           
+savepoint-db-0                       1943m        1724Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     26m          231Mi           
+savepoint-reviews-6d56d957b5-rw8jr   9m           106Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    586m         30%      1965Mi          59%         
+ip-10-0-12-100.ec2.internal   2000m        103%     2677Mi          80%         
+===== 14:28:09 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 15m          56Mi            
+savepoint-backend-f576c8574-d92n9    474m         603Mi           
+savepoint-db-0                       1949m        1759Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          215Mi           
+savepoint-reviews-6d56d957b5-rw8jr   2m           106Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    560m         29%      2002Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2738Mi          82%         
+===== 14:28:17 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 15m          56Mi            
+savepoint-backend-f576c8574-d92n9    474m         603Mi           
+savepoint-db-0                       1949m        1759Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           17Mi            
+savepoint-lookup-94885ffdc-nlfqc     27m          215Mi           
+savepoint-reviews-6d56d957b5-rw8jr   2m           106Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    560m         29%      2002Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2738Mi          82%         
+===== 14:28:25 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          58Mi            
+savepoint-backend-f576c8574-d92n9    457m         671Mi           
+savepoint-db-0                       1942m        1764Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     21m          215Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    523m         27%      2002Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2741Mi          82%         
+===== 14:28:33 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          58Mi            
+savepoint-backend-f576c8574-d92n9    457m         671Mi           
+savepoint-db-0                       1942m        1764Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     21m          215Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    523m         27%      2002Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2741Mi          82%         
+===== 14:28:40 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          58Mi            
+savepoint-backend-f576c8574-d92n9    439m         673Mi           
+savepoint-db-0                       1940m        1765Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     21m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    540m         27%      2006Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2745Mi          82%         
+===== 14:28:48 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 18m          58Mi            
+savepoint-backend-f576c8574-d92n9    439m         673Mi           
+savepoint-db-0                       1940m        1765Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     21m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    540m         27%      2006Mi          60%         
+ip-10-0-12-100.ec2.internal   1999m        103%     2745Mi          82%         
+===== 14:28:56 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          64Mi            
+savepoint-backend-f576c8574-d92n9    413m         701Mi           
+savepoint-db-0                       1951m        1767Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     22m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    495m         25%      2037Mi          61%         
+ip-10-0-12-100.ec2.internal   2000m        103%     2748Mi          82%         
+===== 14:29:04 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          64Mi            
+savepoint-backend-f576c8574-d92n9    413m         701Mi           
+savepoint-db-0                       1951m        1767Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     22m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    495m         25%      2037Mi          61%         
+ip-10-0-12-100.ec2.internal   2000m        103%     2748Mi          82%         
+===== 14:29:11 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          64Mi            
+savepoint-backend-f576c8574-d92n9    361m         694Mi           
+savepoint-db-0                       1951m        1767Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     22m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    474m         24%      2025Mi          60%         
+ip-10-0-12-100.ec2.internal   1998m        103%     2749Mi          82%         
+===== 14:29:19 UTC =====
+NAME                                 CPU(cores)   MEMORY(bytes)   
+k6-stress-test-6n4fb                 17m          64Mi            
+savepoint-backend-f576c8574-d92n9    361m         694Mi           
+savepoint-db-0                       1951m        1767Mi          
+savepoint-frontend-c8dc967b8-q9m6s   1m           18Mi            
+savepoint-lookup-94885ffdc-nlfqc     22m          216Mi           
+savepoint-reviews-6d56d957b5-rw8jr   1m           107Mi           
+--- node ---
+NAME                          CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)   
+ip-10-0-11-18.ec2.internal    474m         24%      2025Mi          60%         
+ip-10-0-12-100.ec2.internal   1998m        103%     2749Mi          82%         

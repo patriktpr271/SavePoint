@@ -15,6 +15,6 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
         Task<bool> UserCanReviewGameAsync(string userId, Guid gameId);
         Task<double> GetAverageRatingForGameAsync(Guid gameId);
         Task<int> GetReviewCountForGameAsync(Guid gameId);
-        Task<(IEnumerable<ReviewDto> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null);
+        Task<(IEnumerable<ReviewDto> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null, bool includeAdult = true);
     }
 }

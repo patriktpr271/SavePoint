@@ -15,5 +15,13 @@ namespace SavePoint.Host.Middleware
         {
             return app.UseMiddleware<GlobalExceptionMiddleware>();
         }
+
+        /// <summary>
+        /// Rejects state-changing API requests that come from another site (CSRF protection).
+        /// </summary>
+        public static IApplicationBuilder UseCrossSiteRequestProtection(this IApplicationBuilder app, IEnumerable<string> allowedOrigins)
+        {
+            return app.UseMiddleware<CrossSiteRequestMiddleware>(allowedOrigins);
+        }
     }
 }

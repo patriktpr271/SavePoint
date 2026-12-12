@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SavePoint.Common.Helpers;
 using SavePoint.DAL.Contexts;
 using SavePoint.DAL.Repositories.Interfaces;
 using SavePoint.Entities.Common;
@@ -10,6 +11,10 @@ namespace SavePoint.DAL.Repositories
 	public class GameRepository : IGameRepository
 	{
 		private readonly ApplicationDbContext _context;
+
+		/// <summary>Escapes LIKE wildcards (with \ as the escape character) so user input matches literally.</summary>
+		internal static string EscapeLike(string value) =>
+			value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
 
 		public GameRepository(ApplicationDbContext context)
 		{
@@ -28,15 +33,22 @@ namespace SavePoint.DAL.Repositories
 			int? toYear = null,
 			Guid[]? platformIds = null, 
 			Guid[]? companyIds = null, 
-			Guid[]? genreIds = null) 
+			Guid[]? genreIds = null,
+			bool includeAdult = false)
 		{
 			var query = _context.Games.AsQueryable();
+			if (!includeAdult)
+				query = query.Where(g => !g.IsAdult);
 
 			// Text search in name and summary
 			if (!string.IsNullOrWhiteSpace(search))
 			{
-				query = query.Where(g => g.Name.Contains(search) || 
-									   (g.Summary != null && g.Summary.Contains(search)));
+				// lower(column) LIKE '%term%' matches the trigram indexes on lower("Name") and
+				// lower("Summary") (migration AddGameSearchTrigramIndexes). Lower-case both sides:
+				// PostgreSQL LIKE is case-sensitive. % and _ in the term are escaped, so they match literally.
+				var pattern = "%" + EscapeLike(search.Trim().ToLowerInvariant()) + "%";
+				query = query.Where(g => EF.Functions.Like(g.Name.ToLower(), pattern, "\\") ||
+									   (g.Summary != null && EF.Functions.Like(g.Summary.ToLower(), pattern, "\\")));
 			}
 
 			// Rating range filtering
@@ -129,10 +141,20 @@ namespace SavePoint.DAL.Repositories
 					? query.OrderByDescending(g => g.Rating)
 					: query.OrderBy(g => g.Rating),
 				
-				"releasedate" => isDescending 
+				"releasedate" => isDescending
 					? query.OrderByDescending(g => g.ReleaseDate)
 					: query.OrderBy(g => g.ReleaseDate),
-				
+
+				// Most visited on IGDB (popularity type 1), the same signal as the home page's
+				// "Most visited" row. Games without that score sort last; name breaks ties.
+				"popularity" => isDescending
+					? query
+						.OrderByDescending(g => g.Popularities.Where(p => p.PopularityType == 1).Max(p => (decimal?)p.PopularityScore) ?? -1)
+						.ThenBy(g => g.Name)
+					: query
+						.OrderBy(g => g.Popularities.Where(p => p.PopularityType == 1).Max(p => (decimal?)p.PopularityScore) ?? decimal.MaxValue)
+						.ThenBy(g => g.Name),
+
 				// Default sorting by name ascending
 				_ => query.OrderBy(g => g.Name)
 			};
@@ -140,7 +162,10 @@ namespace SavePoint.DAL.Repositories
 
 		public async Task InsertOrUpdateAsync(Game game)
 		{
-			var existing = await GetByExternalIdAsync(game.ExternalId);
+			var existing = game.ExternalId.HasValue ? await GetByExternalIdAsync(game.ExternalId) : null;
+			// An IGDB game that was first created from Steam's store data: fill in that row, don't add a second.
+			if (existing == null && game.ExternalId.HasValue && game.SteamAppId is int steamAppId)
+				existing = await GetSteamOnlyBySteamAppIdAsync(steamAppId);
 
 			if (existing == null)
 			{
@@ -149,11 +174,15 @@ namespace SavePoint.DAL.Repositories
 			}
 			else
 			{
+				existing.ExternalId = game.ExternalId ?? existing.ExternalId;
 				existing.Name = game.Name;
 				existing.Summary = game.Summary;
 				existing.CoverUrl = game.CoverUrl;
 				existing.Rating = game.Rating;
 				existing.ReleaseDate = game.ReleaseDate;
+				existing.SteamAppId = game.SteamAppId ?? existing.SteamAppId;
+				// Sticky: a flag from Steam's store data (or an earlier import) is not undone by an IGDB update without it.
+				existing.IsAdult = existing.IsAdult || game.IsAdult;
 				existing.UpdatedAt = DateTime.UtcNow;
 
 				// Update GameGenres
@@ -255,10 +284,309 @@ namespace SavePoint.DAL.Repositories
 		{
 			var existingIds = await _context.Games
 				.Where(g => g.ExternalId.HasValue && externalIds.Contains(g.ExternalId.Value))
-				.Select(g => g.ExternalId.Value)
+				.Select(g => g.ExternalId!.Value)
 				.ToListAsync();
 			
 			return new HashSet<long>(existingIds);
+		}
+
+		public async Task<HashSet<long>> GetAllExternalIdsAsync()
+		{
+			var ids = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId.HasValue)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+
+			return new HashSet<long>(ids);
+		}
+
+		public async Task<Dictionary<long, Guid>> GetIdsByExternalIdsAsync(IEnumerable<long> externalIds)
+		{
+			var ids = externalIds.Distinct().ToList();
+			// ExternalId has a unique index, so each IGDB id maps to one game.
+			return await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.Select(g => new { ExternalId = g.ExternalId!.Value, g.Id })
+				.ToDictionaryAsync(r => r.ExternalId, r => r.Id);
+		}
+
+		public async Task AddRangeAsync(IReadOnlyCollection<Game> games)
+		{
+			if (games.Count == 0)
+				return;
+
+			// IGDB games that already exist as Steam-only games (created from Steam's store data) update
+			// those rows instead, so lists, reviews and the app id stay on one game.
+			var steamAppIds = games
+				.Where(g => g.ExternalId.HasValue && g.SteamAppId.HasValue)
+				.Select(g => g.SteamAppId!.Value)
+				.ToList();
+			var steamOnly = steamAppIds.Count == 0 ? new HashSet<int>()
+				: (await _context.Games.AsNoTracking()
+					.Where(g => g.ExternalId == null && g.SteamAppId.HasValue && steamAppIds.Contains(g.SteamAppId.Value))
+					.Select(g => g.SteamAppId!.Value)
+					.ToListAsync()).ToHashSet();
+
+			var toAdd = new List<Game>();
+			foreach (var game in games)
+			{
+				if (game.ExternalId.HasValue && game.SteamAppId is int appId && steamOnly.Remove(appId))
+				{
+					await InsertOrUpdateAsync(game);
+					_context.ChangeTracker.Clear();
+				}
+				else
+				{
+					toAdd.Add(game);
+				}
+			}
+
+			if (toAdd.Count > 0)
+			{
+				await _context.Games.AddRangeAsync(toAdd);
+				await _context.SaveChangesAsync();
+			}
+			_context.ChangeTracker.Clear();
+		}
+
+		public async Task<Guid> AddOrGetAsync(Game game)
+		{
+			if (game.ExternalId is not long externalId)
+				throw new ArgumentException("The game needs an IGDB id.", nameof(game));
+
+			try
+			{
+				await AddRangeAsync(new[] { game });
+			}
+			catch (DbUpdateException)
+			{
+				// Another request may have saved the same IGDB game first: the unique index on ExternalId
+				// rejects this one. Return that game; anything else is a real failure.
+				_context.ChangeTracker.Clear();
+				var existing = await IdByExternalIdAsync(externalId);
+				if (existing is Guid id)
+					return id;
+				throw;
+			}
+
+			// A Steam-only game merged with this one keeps its own id, so read the id back.
+			return await IdByExternalIdAsync(externalId) ?? game.Id;
+		}
+
+		private async Task<Guid?> IdByExternalIdAsync(long externalId) =>
+			await _context.Games.AsNoTracking()
+				.Where(g => g.ExternalId == externalId)
+				.Select(g => (Guid?)g.Id)
+				.FirstOrDefaultAsync();
+
+		/// <summary>A game created from Steam's store data (no IGDB id) with this Steam app id, with its links loaded.</summary>
+		private async Task<Game?> GetSteamOnlyBySteamAppIdAsync(int steamAppId)
+		{
+			return await _context.Games
+				.Include(g => g.GameGenres)
+				.Include(g => g.GamePlatforms)
+				.Include(g => g.GameCompanies)
+				.Include(g => g.Popularities)
+				.FirstOrDefaultAsync(g => g.ExternalId == null && g.SteamAppId == steamAppId);
+		}
+
+		public void ClearTracking() => _context.ChangeTracker.Clear();
+
+		public async Task<int> SetAdultByExternalIdsAsync(IReadOnlyCollection<long> externalIds)
+		{
+			var total = 0;
+			// Chunked so the IN list stays a sane size.
+			foreach (var chunk in externalIds.Distinct().Chunk(1000))
+			{
+				total += await _context.Games
+					.Where(g => !g.IsAdult && g.ExternalId.HasValue && chunk.Contains(g.ExternalId.Value))
+					.ExecuteUpdateAsync(s => s.SetProperty(g => g.IsAdult, true).SetProperty(g => g.UpdatedAt, DateTime.UtcNow));
+			}
+			return total;
+		}
+
+		public async Task<List<int>> GetSteamOnlyAppIdsAsync()
+		{
+			return await _context.Games
+				.AsNoTracking()
+				.Where(g => g.ExternalId == null && g.SteamAppId.HasValue)
+				.Select(g => g.SteamAppId!.Value)
+				.OrderBy(id => id)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetAdultBySteamAppIdsAsync(IReadOnlyCollection<int> steamAppIds)
+		{
+			if (steamAppIds.Count == 0)
+				return 0;
+			var ids = steamAppIds.Distinct().ToList();
+			return await _context.Games
+				.Where(g => !g.IsAdult && g.SteamAppId.HasValue && ids.Contains(g.SteamAppId.Value))
+				.ExecuteUpdateAsync(s => s.SetProperty(g => g.IsAdult, true).SetProperty(g => g.UpdatedAt, DateTime.UtcNow));
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutRatingAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && g.Rating == 0)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetRatingsByExternalIdAsync(IReadOnlyDictionary<long, double> ratingsByExternalId)
+		{
+			// One query to load the batch and one batched save, instead of a statement per game.
+			var ids = ratingsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			var now = DateTime.UtcNow;
+			foreach (var game in games)
+			{
+				game.Rating = ratingsByExternalId[game.ExternalId!.Value];
+				game.UpdatedAt = now;
+			}
+
+			await _context.SaveChangesAsync();
+			return games.Count;
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutSteamAppIdAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && g.SteamAppId == null)
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> SetSteamAppIdsByExternalIdAsync(IReadOnlyDictionary<long, int> steamAppIdsByExternalId)
+		{
+			var ids = steamAppIdsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			var now = DateTime.UtcNow;
+			foreach (var game in games)
+			{
+				game.SteamAppId = steamAppIdsByExternalId[game.ExternalId!.Value];
+				game.UpdatedAt = now;
+			}
+
+			await _context.SaveChangesAsync();
+			// Loaded only to update; don't keep them around for the rest of a long job or request.
+			foreach (var game in games)
+				_context.Entry(game).State = EntityState.Detached;
+			return games.Count;
+		}
+
+		public async Task<Dictionary<int, Guid>> GetIdsBySteamAppIdsAsync(IEnumerable<int> steamAppIds)
+		{
+			var ids = steamAppIds.Distinct().ToList();
+			var rows = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.SteamAppId.HasValue && ids.Contains(g.SteamAppId.Value))
+				.Select(g => new { AppId = g.SteamAppId!.Value, g.Id })
+				.ToListAsync();
+
+			return rows
+				.GroupBy(r => r.AppId)
+				.ToDictionary(grp => grp.Key, grp => grp.First().Id);
+		}
+
+		public async Task<List<long>> GetExternalIdsWithoutPsnTitlesAsync()
+		{
+			return await _context.Games
+				.Where(g => g.ExternalId.HasValue && !g.PsnTitles.Any())
+				.Select(g => g.ExternalId!.Value)
+				.ToListAsync();
+		}
+
+		public async Task<int> AddPsnTitleIdsByExternalIdAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId)
+		{
+			try
+			{
+				return await TryAddPsnTitleIdsAsync(titleIdsByExternalId);
+			}
+			catch (DbUpdateException)
+			{
+				// A concurrent writer inserted the same (GameId, TitleId). Drop what we tracked and re-read once.
+				_context.ChangeTracker.Clear();
+				return await TryAddPsnTitleIdsAsync(titleIdsByExternalId);
+			}
+		}
+
+		private async Task<int> TryAddPsnTitleIdsAsync(IReadOnlyDictionary<long, IReadOnlyCollection<string>> titleIdsByExternalId)
+		{
+			var ids = titleIdsByExternalId.Keys.ToList();
+			var games = await _context.Games
+				.Include(g => g.PsnTitles)
+				.Where(g => g.ExternalId.HasValue && ids.Contains(g.ExternalId.Value))
+				.ToListAsync();
+
+			try
+			{
+				var added = 0;
+				var now = DateTime.UtcNow;
+				foreach (var game in games)
+				{
+					var known = game.PsnTitles.Select(t => t.TitleId).ToHashSet();
+					foreach (var titleId in titleIdsByExternalId[game.ExternalId!.Value].Distinct())
+					{
+						if (!known.Add(titleId)) continue;
+						game.PsnTitles.Add(new GamePsnTitle { GameId = game.Id, TitleId = titleId });
+						game.UpdatedAt = now;
+						added++;
+					}
+				}
+
+				await _context.SaveChangesAsync();
+				return added;
+			}
+			finally
+			{
+				// Loaded only to update (and nothing may stay tracked after a failure); don't keep them around
+				// for the rest of a long job or request.
+				foreach (var game in games)
+				{
+					foreach (var title in game.PsnTitles)
+						_context.Entry(title).State = EntityState.Detached;
+					_context.Entry(game).State = EntityState.Detached;
+				}
+			}
+		}
+
+		public async Task<Dictionary<string, Guid>> GetIdsByPsnTitleIdsAsync(IEnumerable<string> titleIds)
+		{
+			var ids = titleIds.Distinct().ToList();
+			var rows = await _context.GamePsnTitles
+				.AsNoTracking()
+				.Where(t => ids.Contains(t.TitleId))
+				.Select(t => new { t.TitleId, t.GameId })
+				.ToListAsync();
+
+			return rows
+				.GroupBy(r => r.TitleId)
+				.ToDictionary(grp => grp.Key, grp => grp.First().GameId);
+		}
+
+		public async Task<Dictionary<string, Guid>> GetPlayStationIdsByNormalisedNameAsync(IEnumerable<string> normalisedNames)
+		{
+			var wanted = normalisedNames.ToHashSet();
+			// Narrow to PlayStation games in SQL; the name normalisation happens in memory.
+			var games = await _context.Games
+				.AsNoTracking()
+				.Where(g => g.GamePlatforms.Any(gp => gp.Platform.Name.Contains("PlayStation") || gp.Platform.Name == "PS Vita"))
+				.Select(g => new { g.Id, g.Name })
+				.ToListAsync();
+
+			return games
+				.GroupBy(g => PsnNames.Normalise(g.Name))
+				.Where(grp => wanted.Contains(grp.Key) && grp.Count() == 1)
+				.ToDictionary(grp => grp.Key, grp => grp.Single().Id);
 		}
 
 		public async Task<Game?> GetByExternalIdAsync(long? externalId)
@@ -294,7 +622,7 @@ namespace SavePoint.DAL.Repositories
 				.ToListAsync();
 		}
 
-		public async Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20)
+		public async Task<PagedResult<Game>> GetPopularGames(int popularityType, int pageNumber = 1, int pageSize = 20, bool includeAdult = false)
 		{
 			//get games ordered by popularity score by the popularity type
 			var query = _context.Games
@@ -306,6 +634,7 @@ namespace SavePoint.DAL.Repositories
 					.ThenInclude(gc => gc.Company)
 			.Include(g => g.Popularities)
 			.Where(g => g.Popularities.Any(p => p.PopularityType == popularityType))
+			.Where(g => includeAdult || !g.IsAdult)
 			.OrderByDescending(g => g.Popularities
 				.Where(p => p.PopularityType == popularityType)
 				.Max(p => (double)p.PopularityScore));

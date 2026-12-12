@@ -37,9 +37,9 @@ export const mockUserListDto = {
   isDefault: false,
   createdAt: '2023-01-01',
   userId: 'user-123',
-  gameCount: 5,
-  upvotes: 10,
-  downvotes: 2,
+  itemCount: 5,
+  upvoteCount: 10,
+  downvoteCount: 2,
 };
 
 export const mockReviewDto = {

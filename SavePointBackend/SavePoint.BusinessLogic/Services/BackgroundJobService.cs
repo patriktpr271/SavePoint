@@ -19,11 +19,22 @@ namespace SavePoint.BusinessLogic.Services
         private readonly ILogger<BackgroundJobService> _logger;
         private readonly IBackgroundJobClient _backgroundJobClient;
         private readonly IRecurringJobManager _recurringJobManager;
+        private static readonly RecurringJobOptions UtcJob = new() { TimeZone = TimeZoneInfo.Utc };
+
+        // Game imports write the same tables and share IGDB's rate limit, so only one runs at a time.
+        // The app runs a single Hangfire server in one container, so an in-process lock covers all its workers.
+        private static readonly SemaphoreSlim GamesImportLock = new(1, 1);
 
         // Job type constants
         private const string JOB_TYPE_GAMES_WITH_POPULARITY = "GamesWithPopularity";
         private const string JOB_TYPE_BASE_DATA = "BaseData";
         private const string JOB_TYPE_FULL_SYNC = "FullDatabaseSync";
+        private const string JOB_TYPE_RATING_BACKFILL = "RatingBackfill";
+        private const string JOB_TYPE_STEAM_APP_ID_BACKFILL = "SteamAppIdBackfill";
+        private const string JOB_TYPE_PSN_TITLE_ID_BACKFILL = "PsnTitleIdBackfill";
+        private const string JOB_TYPE_ADULT_FLAG_BACKFILL = "AdultFlagBackfill";
+
+        private readonly ISteamStoreImportService _steamStoreImportService;
 
         public BackgroundJobService(
             IIGDBImportService importService,
@@ -31,9 +42,11 @@ namespace SavePoint.BusinessLogic.Services
             IImportStatisticsRepository statisticsRepository,
             ILogger<BackgroundJobService> logger,
             IBackgroundJobClient backgroundJobClient,
-            IRecurringJobManager recurringJobManager)
+            IRecurringJobManager recurringJobManager,
+            ISteamStoreImportService steamStoreImportService)
         {
             _importService = importService;
+            _steamStoreImportService = steamStoreImportService;
             _jobRunRepository = jobRunRepository;
             _statisticsRepository = statisticsRepository;
             _logger = logger;
@@ -65,31 +78,116 @@ namespace SavePoint.BusinessLogic.Services
             _logger.LogInformation("Setting up weekly incremental games with popularity import");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "weekly-games-with-popularity",
+                "import",
                 service => service.ExecuteIncrementalGamesWithPopularityImport(),
                 "0 2 * * 1", // Every Monday at 2 AM UTC
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 2. Weekly incremental base data import - Every Monday at 1 AM UTC (runs before games)
             _logger.LogInformation("Setting up weekly incremental base data import");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "weekly-base-data",
+                "import",
                 service => service.ExecuteIncrementalBaseDataImport(),
                 "0 1 * * 1", // Every Monday at 1 AM UTC (before games)
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
 
             // 3. Full database sync - Every 6 months on the 1st at 3 AM UTC
             _logger.LogInformation("Setting up biannual full database sync");
             _recurringJobManager.AddOrUpdate<BackgroundJobService>(
                 "biannual-full-sync",
+                "import",
                 service => service.ExecuteFullDatabaseSync(),
                 "0 3 1 1,7 *", // January 1st and July 1st at 3 AM UTC
-                TimeZoneInfo.Utc,
-                "import"
+                UtcJob
             );
+
+            // 4. One-time full base-data sync — registered so it has a "Trigger now"
+            //    button in the Hangfire UI. The cron points at Jan 1 03:00 UTC every
+            //    year so it almost never auto-fires; you trigger it manually after a
+            //    fresh deploy. (Standard 5-field cron — Hangfire's parser rejects '?'.)
+            _logger.LogInformation("Setting up manual full base-data sync entry");
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-full-base-data-sync",
+                "import",
+                service => service.ManualFullBaseDataSync(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+
+            // 5. Rating backfill: registered for a "Trigger now" button, and enqueued once
+            //    automatically until a run has succeeded.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-rating-backfill",
+                "import",
+                service => service.BackfillMissingRatings(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_RATING_BACKFILL);
+            // A restart mid-run leaves that run to Hangfire's own retry; don't queue a second one.
+            var recentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_RATING_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastBackfill == null && !recentlyStarted)
+            {
+                _logger.LogInformation("No successful rating backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillMissingRatings());
+            }
+
+            // 6. Steam app id backfill (for "Play on Steam" and Steam library import): same pattern.
+            //    New and updated games get their app id during the normal imports.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-steam-app-id-backfill",
+                "import",
+                service => service.BackfillSteamAppIds(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastSteamBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_STEAM_APP_ID_BACKFILL);
+            var steamRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_STEAM_APP_ID_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastSteamBackfill == null && !steamRecentlyStarted)
+            {
+                _logger.LogInformation("No successful Steam app id backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillSteamAppIds());
+            }
+
+            // 7. PSN title id backfill (for matching PlayStation library games to the catalogue): same pattern.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-psn-title-id-backfill",
+                "import",
+                service => service.BackfillPsnTitleIds(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastPsnBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_PSN_TITLE_ID_BACKFILL);
+            var psnRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_PSN_TITLE_ID_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastPsnBackfill == null && !psnRecentlyStarted)
+            {
+                _logger.LogInformation("No successful PSN title id backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillPsnTitleIds());
+            }
+
+            // 8. Adult flag backfill (hides adult games for viewers who didn't opt in): same pattern.
+            //    New and updated games get the flag during the normal imports.
+            _recurringJobManager.AddOrUpdate<BackgroundJobService>(
+                "manual-adult-flag-backfill",
+                "import",
+                service => service.BackfillAdultFlags(),
+                "0 3 1 1 *",
+                UtcJob
+            );
+            var lastAdultBackfill = await _jobRunRepository.GetLastSuccessfulByJobTypeAsync(JOB_TYPE_ADULT_FLAG_BACKFILL);
+            var adultRecentlyStarted = (await _jobRunRepository.GetByStatusAsync(ImportJobStatus.Running))
+                .Any(j => j.JobType == JOB_TYPE_ADULT_FLAG_BACKFILL && j.StartedAt > DateTime.UtcNow.AddHours(-1));
+            if (lastAdultBackfill == null && !adultRecentlyStarted)
+            {
+                _logger.LogInformation("No successful adult flag backfill yet; enqueueing one");
+                _backgroundJobClient.Enqueue<BackgroundJobService>(service => service.BackfillAdultFlags());
+            }
 
             _logger.LogInformation("Recurring jobs setup completed successfully");
         }
@@ -165,7 +263,10 @@ namespace SavePoint.BusinessLogic.Services
 
         [AutomaticRetry(Attempts = 2)]
         [DisplayName("?? Incremental Games with Popularity Import")]
-        public async Task ExecuteIncrementalGamesWithPopularityImport()
+        public Task ExecuteIncrementalGamesWithPopularityImport() =>
+            RunExclusiveGamesImport("Incremental games import", RunIncrementalGamesWithPopularityImport);
+
+        private async Task RunIncrementalGamesWithPopularityImport()
         {
             var jobRun = await StartJobRun(JOB_TYPE_GAMES_WITH_POPULARITY);
             
@@ -229,7 +330,10 @@ namespace SavePoint.BusinessLogic.Services
 
         [AutomaticRetry(Attempts = 2)]
         [DisplayName("?? Full Database Sync")]
-        public async Task ExecuteFullDatabaseSync()
+        public Task ExecuteFullDatabaseSync() =>
+            RunExclusiveGamesImport("Full database sync", RunFullDatabaseSync);
+
+        private async Task RunFullDatabaseSync()
         {
             var jobRun = await StartJobRun(JOB_TYPE_FULL_SYNC);
             
@@ -276,6 +380,161 @@ namespace SavePoint.BusinessLogic.Services
         }
 
         /// <summary>
+        /// MANUAL JOB: FULL base-data sync — ignores the 7-day date filter so a fresh
+        /// database gets ALL genres / platforms / companies from IGDB. Run this ONCE
+        /// after first deploying to a new environment, before the games import.
+        /// </summary>
+        [AutomaticRetry(Attempts = 1)]
+        [DisplayName("?? MANUAL: Full Base Data Sync (One-Time Only)")]
+        public async Task ManualFullBaseDataSync()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_BASE_DATA);
+            try
+            {
+                _logger.LogInformation("Starting FULL base-data sync (no date filter) job {JobId}", jobRun.Id);
+
+                // unix timestamp 0 = 1970-01-01 → IGDB returns everything ever
+                var allTime = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                jobRun.LastUpdateDate = allTime;
+                jobRun.Metadata = JsonSerializer.Serialize(new { Mode = "FullBaseDataSync", From = allTime });
+                await _jobRunRepository.UpdateAsync(jobRun);
+
+                await ExecuteImportStep(jobRun, "Base Data (Full Sync)",
+                    async () => await _importService.ImportBaseDataIncrementalAsync(allTime));
+
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Full base-data sync job {JobId} completed successfully", jobRun.Id);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Full base-data sync job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: games imported before ratings were requested from IGDB have Rating = 0.
+        /// Enqueued automatically at startup until it has succeeded once; can also be triggered
+        /// from the Hangfire dashboard.
+        /// </summary>
+        /// <summary>
+        /// One-time job: stores Steam app ids on games imported before they were requested from IGDB.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill Steam app ids")]
+        public async Task BackfillSteamAppIds()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_STEAM_APP_ID_BACKFILL);
+            try
+            {
+                var updated = 0;
+                await ExecuteImportStep(jobRun, "Steam app id backfill",
+                    async () => { updated = await _importService.BackfillSteamAppIdsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { SteamAppIdsSet = updated });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Steam app id backfill job {JobId} set app ids for {Count} games", jobRun.Id, updated);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Steam app id backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: stores PSN title ids on catalogue games from IGDB's PlayStation Store entries.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill PSN title ids")]
+        public async Task BackfillPsnTitleIds()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_PSN_TITLE_ID_BACKFILL);
+            try
+            {
+                var added = 0;
+                await ExecuteImportStep(jobRun, "PSN title id backfill",
+                    async () => { added = await _importService.BackfillPsnTitleIdsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { PsnTitleIdsAdded = added });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("PSN title id backfill job {JobId} added {Count} title ids", jobRun.Id, added);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "PSN title id backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// One-time job: sets Game.IsAdult on games imported before the flag existed, from IGDB (themes, age
+        /// ratings) and, for games only Steam knows, from Steam's content descriptors. Only sets flags, never clears.
+        /// Enqueued automatically at startup until it has succeeded once.
+        /// </summary>
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)]
+        [DisplayName("Backfill adult game flags")]
+        public async Task BackfillAdultFlags()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_ADULT_FLAG_BACKFILL);
+            try
+            {
+                int fromIgdb = 0, fromSteam = 0;
+                await ExecuteImportStep(jobRun, "Adult flag backfill (IGDB)",
+                    async () => { fromIgdb = await _importService.BackfillAdultFlagsAsync(); });
+                await ExecuteImportStep(jobRun, "Adult flag backfill (Steam store)",
+                    async () => { fromSteam = await _steamStoreImportService.BackfillAdultFlagsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { FlaggedFromIgdb = fromIgdb, FlaggedFromSteam = fromSteam });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Adult flag backfill job {JobId} flagged {Igdb} games from IGDB and {Steam} from Steam",
+                    jobRun.Id, fromIgdb, fromSteam);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Adult flag backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        [AutomaticRetry(Attempts = 2)]
+        [DisableConcurrentExecution(timeoutInSeconds: 30)] // never two at once: they'd hit IGDB's rate limit
+        [DisplayName("Backfill missing game ratings")]
+        public async Task BackfillMissingRatings()
+        {
+            var jobRun = await StartJobRun(JOB_TYPE_RATING_BACKFILL);
+            try
+            {
+                var updated = 0;
+                await ExecuteImportStep(jobRun, "Rating backfill",
+                    async () => { updated = await _importService.BackfillMissingRatingsAsync(); });
+
+                jobRun.Metadata = JsonSerializer.Serialize(new { RatingsSet = updated });
+                await _jobRunRepository.UpdateAsync(jobRun);
+                await CompleteJobRun(jobRun, true);
+                _logger.LogInformation("Rating backfill job {JobId} set ratings for {Count} games", jobRun.Id, updated);
+            }
+            catch (Exception ex)
+            {
+                await CompleteJobRun(jobRun, false, ex.Message, ex.ToString());
+                _logger.LogError(ex, "Rating backfill job {JobId} failed", jobRun.Id);
+                throw;
+            }
+        }
+
+        /// <summary>
         /// MANUAL JOB: One-time full database sync
         /// This job can be manually triggered from Hangfire dashboard
         /// Use this ONCE to import all games that don't exist in database
@@ -288,6 +547,28 @@ namespace SavePoint.BusinessLogic.Services
         }
 
         // Helper methods
+
+        /// <summary>
+        /// Runs a game import unless another one is already running; then this run is skipped
+        /// (logged, not failed, so Hangfire does not retry it on top of the running import).
+        /// </summary>
+        private async Task RunExclusiveGamesImport(string jobName, Func<Task> run)
+        {
+            if (!await GamesImportLock.WaitAsync(TimeSpan.Zero))
+            {
+                _logger.LogWarning("{JobName} skipped: another game import is still running", jobName);
+                return;
+            }
+
+            try
+            {
+                await run();
+            }
+            finally
+            {
+                GamesImportLock.Release();
+            }
+        }
 
         private async Task<ImportJobRun> StartJobRun(string jobType)
         {

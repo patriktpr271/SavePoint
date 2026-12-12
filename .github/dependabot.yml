@@ -1,0 +1,42 @@
+# Weekly dependency updates. Minor and patch bumps are grouped into one PR per ecosystem;
+# majors come one PR each so they can be reviewed on their own. CI runs on every PR.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /SavePointBackend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Version 8 and later need a commercial licence.
+      - dependency-name: FluentAssertions
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /SavePointFrontend
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']

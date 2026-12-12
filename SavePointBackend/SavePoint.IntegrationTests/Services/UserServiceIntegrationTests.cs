@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using SavePoint.IntegrationTests.Fixtures;
 using SavePoint.BusinessLogic.Services;
-using AutoMapper;
 using SavePoint.BusinessLogic.Services.Interfaces;
 using Moq;
 
@@ -21,13 +20,12 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
             
             mockUserListService.Setup(x => x.CreateDefaultListsForUserAsync(It.IsAny<string>()))
                 .Returns(Task.CompletedTask);
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -56,10 +54,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var email = "duplicate@integration.test";
             var firstUserDto = new RegisterDto
@@ -91,10 +88,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -127,10 +123,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -159,10 +154,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -192,10 +186,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -221,10 +214,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {
@@ -249,10 +241,9 @@ namespace SavePoint.IntegrationTests.Services
         {
             using var scope = _factory.Services.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-            var mapper = scope.ServiceProvider.GetRequiredService<IMapper>();
             var mockUserListService = new Mock<IUserListService>();
 
-            var userService = new UserService(userManager, mapper, mockUserListService.Object);
+            var userService = new UserService(userManager, mockUserListService.Object);
 
             var registerDto = new RegisterDto
             {

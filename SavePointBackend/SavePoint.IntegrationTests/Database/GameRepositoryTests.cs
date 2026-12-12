@@ -88,6 +88,28 @@ namespace SavePoint.IntegrationTests.Database
         }
 
         [Fact]
+        public async Task GetGames_Search_IsCaseInsensitive_AndTreatsWildcardsLiterally()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+
+            var marker = Guid.NewGuid().ToString("N")[..8];
+            context.Games.AddRange(
+                new Game { Id = Guid.NewGuid(), Name = $"Zq{marker} 100% Edition", ExternalId = 99001, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow },
+                new Game { Id = Guid.NewGuid(), Name = $"Zq{marker} 1000 Edition", ExternalId = 99002, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+            await context.SaveChangesAsync();
+
+            var caseInsensitive = await repository.GetGames(search: $"zQ{marker.ToUpperInvariant()}");
+            var literalPercent = await repository.GetGames(search: $"{marker} 100%");
+            var literalUnderscore = await repository.GetGames(search: $"{marker} 1_00");
+
+            caseInsensitive.Items.Should().HaveCount(2);
+            literalPercent.Items.Should().ContainSingle(g => g.Name.Contains("100%"));
+            literalUnderscore.Items.Should().BeEmpty();
+        }
+
+        [Fact]
         public async Task GetGames_WithSorting_ReturnsSortedResults()
         {
             // Arrange
@@ -262,6 +284,118 @@ namespace SavePoint.IntegrationTests.Database
             {
                 game.Rating.Should().BeInRange(minRating, maxRating);
             }
+        }
+
+        private static Game NewImportedGame(long externalId) => new()
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = externalId,
+            Name = $"Imported game {externalId}",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        // Ids far above the seeded and faked ones, so these tests don't collide with them.
+        private static long UniqueExternalId() => Random.Shared.NextInt64(10_000_000_000, 20_000_000_000);
+
+        [Fact]
+        public async Task AddRangeAsync_SavesGamesAndStopsTrackingThem()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var games = new[] { NewImportedGame(UniqueExternalId()), NewImportedGame(UniqueExternalId()) };
+
+            await repository.AddRangeAsync(games);
+
+            context.ChangeTracker.Entries().Should().BeEmpty();
+            var saved = await repository.GetExistingExternalIdsAsync(games.Select(g => g.ExternalId!.Value));
+            saved.Should().BeEquivalentTo(games.Select(g => g.ExternalId!.Value));
+        }
+
+        [Fact]
+        public async Task GetAllExternalIdsAsync_ReturnsSavedIdsWithoutTracking()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var game = NewImportedGame(UniqueExternalId());
+            await repository.AddRangeAsync(new[] { game });
+
+            var ids = await repository.GetAllExternalIdsAsync();
+
+            ids.Should().Contain(game.ExternalId!.Value);
+            context.ChangeTracker.Entries().Should().BeEmpty();
+        }
+
+        [Fact]
+        public async Task GetIdsByExternalIdsAsync_MapsExistingGamesAndLeavesOutMissingOnes()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository = new GameRepository(context);
+            var game = NewImportedGame(UniqueExternalId());
+            await repository.AddRangeAsync(new[] { game });
+            var missingId = UniqueExternalId();
+
+            var map = await repository.GetIdsByExternalIdsAsync(new[] { game.ExternalId!.Value, missingId });
+
+            map.Should().ContainSingle();
+            map[game.ExternalId!.Value].Should().Be(game.Id);
+        }
+    
+        private static Game NewGame(long externalId, string name = "On-demand game") => new()
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = externalId,
+            Name = name,
+            ReleaseDate = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        [Fact]
+        public async Task AddOrGetAsync_NewGame_SavesAndReturnsItsId()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var repository = new GameRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var game = NewGame(UniqueExternalId());
+
+            var id = await repository.AddOrGetAsync(game);
+
+            id.Should().Be(game.Id);
+            (await repository.GetByExternalIdAsync(game.ExternalId))!.Id.Should().Be(game.Id);
+        }
+
+        [Fact]
+        public async Task AddOrGetAsync_SameExternalIdSavedMeanwhile_ReturnsTheExistingId()
+        {
+            var externalId = UniqueExternalId();
+            using var scope1 = _factory.Services.CreateScope();
+            using var scope2 = _factory.Services.CreateScope();
+            var context1 = scope1.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository1 = new GameRepository(context1);
+            var repository2 = new GameRepository(scope2.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var first = NewGame(externalId, "Saved first");
+            await repository2.AddRangeAsync(new[] { first });
+
+            var id = await repository1.AddOrGetAsync(NewGame(externalId, "Saved second"));
+
+            id.Should().Be(first.Id);
+            context1.Games.Count(g => g.ExternalId == externalId).Should().Be(1);
+        }
+
+        [Fact]
+        public async Task AddOrGetAsync_OtherFailure_Throws()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var repository = new GameRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var game = NewGame(UniqueExternalId());
+            game.Name = null!;
+
+            var act = () => repository.AddOrGetAsync(game);
+
+            await act.Should().ThrowAsync<DbUpdateException>();
         }
     }
 }

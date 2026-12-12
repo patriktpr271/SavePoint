@@ -24,11 +24,21 @@ namespace SavePoint.DAL.Repositories
 			return await _context.Companies.ToListAsync();
 		}
 
+		public async Task<List<Company>> GetByNamesAsync(IEnumerable<string> names)
+		{
+			var lowered = names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim().ToLower()).Distinct().ToList();
+			if (lowered.Count == 0)
+				return new List<Company>();
+			return await _context.Companies.AsNoTracking()
+				.Where(c => lowered.Contains(c.Name.ToLower()))
+				.ToListAsync();
+		}
+
 		public async Task<List<Company>> GetByExternalIds(IEnumerable<long> externalIds)
 		{
 			var externalIdsList = externalIds.ToList();
 			return await _context.Companies
-				.Where(c => externalIdsList.Contains((long)c.ExternalId))
+				.Where(c => c.ExternalId.HasValue && externalIdsList.Contains(c.ExternalId.Value))
 				.ToListAsync();
 		}
 
@@ -43,7 +53,7 @@ namespace SavePoint.DAL.Repositories
 			// Get all external IDs from the input list
 			var externalIds = companies
 				.Where(c => c.ExternalId.HasValue)
-				.Select(c => c.ExternalId.Value)
+				.Select(c => c.ExternalId!.Value)
 				.ToList();
 
 			// Fetch existing companies from the database

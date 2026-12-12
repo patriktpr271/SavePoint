@@ -24,19 +24,23 @@ namespace SavePoint.Host.Configuration
             services.AddDatabaseServices(configuration);
 
             // Identity and Authentication
-            services.AddIdentityServices();
+            services.AddIdentityServices(configuration, environment);
 
             // CORS configuration
-            services.AddCorsConfiguration(configuration);
+            services.AddCorsConfiguration(configuration, environment);
 
-            // AutoMapper profiles
-            services.AddMappingProfiles();
 
             // Repository layer
             services.AddRepositories();
 
             // Business service layer
             services.AddBusinessServices();
+
+            // Optional AWS review sentiment (off unless configured)
+            services.AddReviewSentiment(configuration);
+
+            // Reverse proxy, data-protection keys, health checks, rate limits
+            services.AddHostingServices(configuration);
 
             // External services (IGDB, etc.)
             services.AddExternalServices(configuration);

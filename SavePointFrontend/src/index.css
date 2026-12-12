@@ -1,256 +1,218 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
-/* Dark theme base - force dark background but allow component/* Force the main profile container to be dark */
-.bg-gradient-to-r.from-base-100.to-base-200 {
-  background: linear-gradient(to right, #1f2937, #111827) !important;
+/* Only SavePoint's own two themes ship. index.html picks one before first paint
+   (saved choice, otherwise the system setting). */
+@plugin "daisyui" {
+  themes: false;
 }
 
-/* Force the card gradients to be dark */
-.bg-gradient-to-br.from-base-200.to-base-300 {
-  background: linear-gradient(to bottom right, #111827, #374151) !important;
+/* Dark: neutral graphite. No brand accent: primary actions are "ink" (light on dark),
+   and colour is reserved for meaning (ratings, Want to play, Finished). */
+@plugin "daisyui/theme" {
+  name: "savepoint-dark";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #272a2f;
+  --color-base-200: #1e2024;
+  --color-base-300: #363a40;
+  --color-base-content: #e9e7e2;
+
+  --color-primary: #e9e7e2;
+  --color-primary-content: #1e2024;
+  /* Want to play */
+  --color-secondary: #e8a33d;
+  --color-secondary-content: #2a1a00;
+  /* Finished */
+  --color-accent: #5dbb63;
+  --color-accent-content: #0e2410;
+
+  --color-neutral: #363a40;
+  --color-neutral-content: #e9e7e2;
+  --color-info: #6fa8ff;
+  --color-info-content: #0b1a33;
+  --color-success: #5dbb63;
+  --color-success-content: #0e2410;
+  --color-warning: #e3b341;
+  --color-warning-content: #2a1d00;
+  --color-error: #f47067;
+  --color-error-content: #2b0705;
+
+  --radius-selector: 0.25rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.625rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
-/* Modal and dialog styling */
-.modal-box {
-  background-color: #1f2937 !important;
-  color: #f9fafb !important;
+/* Light: cool paper grey with white surfaces. */
+@plugin "daisyui/theme" {
+  name: "savepoint-light";
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #eef0f2;
+  --color-base-300: #dcdfe4;
+  --color-base-content: #16181b;
+
+  --color-primary: #16181b;
+  --color-primary-content: #ffffff;
+  --color-secondary: #f0b043;
+  --color-secondary-content: #2a1a00;
+  --color-accent: #2a7d35;
+  --color-accent-content: #ffffff;
+
+  --color-neutral: #dcdfe4;
+  --color-neutral-content: #16181b;
+  --color-info: #2f6fdb;
+  --color-info-content: #ffffff;
+  --color-success: #2a7d35;
+  --color-success-content: #ffffff;
+  --color-warning: #d99a1c;
+  --color-warning-content: #2a1d00;
+  --color-error: #c9372c;
+  --color-error-content: #ffffff;
+
+  --radius-selector: 0.25rem;
+  --radius-field: 0.375rem;
+  --radius-box: 0.625rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
-.stat {
-  background-color: #111827 !important;
-  color: #f9fafb !important;
+/* Review-score bands (the green / yellow / orange / red convention players already know),
+   plus the shelf ledge colours. Tuned per theme for contrast. */
+:root,
+[data-theme="savepoint-dark"] {
+  --score-great: #5dbb63;
+  --score-good: #d9b340;
+  --score-mixed: #e07b39;
+  --score-poor: #e5534b;
+  --score-ink: #121315;
+  --ledge: #3a3e45;
+  /* Secondary text as solid colours (not opacity) so contrast is controlled per theme. */
+  --muted: #a19f9a;
+  --subtle: #82807c;
+  /* Rating colours for large numerals on the surface (fills above are for chips). */
+  --score-great-text: #5dbb63;
+  --score-good-text: #d9b340;
+  --score-mixed-text: #e8884a;
+  --score-poor-text: #f47067;
+  --ledge-shadow: rgb(0 0 0 / 0.55);
 }
 
-.stat-title {
-  color: rgba(249, 250, 251, 0.7) !important;
+[data-theme="savepoint-light"] {
+  --score-great: #3f9d4a;
+  --score-good: #e0b232;
+  --score-mixed: #e2803c;
+  --score-poor: #e0574d;
+  --score-ink: #121315;
+  --ledge: #cfd3d9;
+  --muted: #5a5f67;
+  --subtle: #6e737b;
+  --score-great-text: #2f7d38;
+  --score-good-text: #856600;
+  --score-mixed-text: #b4510b;
+  --score-poor-text: #b42318;
+  --ledge-shadow: rgb(30 34 40 / 0.18);
 }
 
-.stat-value {
-  color: #f9fafb !important;
+@theme inline {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-score-great: var(--score-great);
+  --color-score-good: var(--score-good);
+  --color-score-mixed: var(--score-mixed);
+  --color-score-poor: var(--score-poor);
+  --color-score-ink: var(--score-ink);
+  --color-ledge: var(--ledge);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-score-great-text: var(--score-great-text);
+  --color-score-good-text: var(--score-good-text);
+  --color-score-mixed-text: var(--score-mixed-text);
+  --color-score-poor-text: var(--score-poor-text);
 }
 
-.badge {
-  background-color: #374151 !important;
-  color: #f9fafb !important;
-  border-color: #4b5563 !important;
+@layer base {
+  html {
+    background-color: var(--color-base-200);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--color-base-200);
+    color: var(--color-base-content);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  /* Headlines: condensed and heavy, like a games-magazine masthead. */
+  h1,
+  h2,
+  h3 {
+    font-stretch: 75%;
+    font-weight: 750;
+    line-height: 1.08;
+    letter-spacing: -0.003em;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-info);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-info) 35%, transparent);
+  }
+
+  kbd {
+    font-family: var(--font-sans);
+  }
 }
 
-.badge-primary {
-  background-color: #10b981 !important;
-  color: #ffffff !important;
+@layer components {
+  /* Horizontal rows of covers: scrollable, scrollbar hidden. */
+  .shelf {
+    scrollbar-width: none;
+  }
+  .shelf::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Score numerals: condensed, heavy, tabular. */
+  .score {
+    font-stretch: 70%;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
 }
 
-.badge-secondary {
-  background-color: #f97316 !important;
-  color: #ffffff !important;
+/* The autosave indicator's disc spins while a change is being saved. */
+@keyframes save-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-/* Login and Register Modal styling */
-.modal .modal-box {
-  background: linear-gradient(135deg, #1f2937, #111827) !important;
-  border: 1px solid #374151 !important;
-  color: #f9fafb !important;
-}
-
-/* Specific override for modal gradient backgrounds */
-.modal-box.bg-gradient-to-br.from-base-100.to-base-200 {
-  background: linear-gradient(to bottom right, #1f2937, #111827) !important;
-}
-
-/* Form controls in modals */
-.modal .form-control label {
-  color: #f9fafb !important;
-}
-
-.modal .label-text {
-  color: rgba(249, 250, 251, 0.8) !important;
-}
-
-/* Buttons in modals */
-.modal .btn {
-  border-color: #374151 !important;
-}
-
-.modal .btn-outline {
-  background-color: transparent !important;
-  border-color: #6b7280 !important;
-  color: #f9fafb !important;
-}
-
-.modal .btn-outline:hover {
-  background-color: #374151 !important;
-  border-color: #6b7280 !important;
-}
-
-/* Error alerts in modals */
-.modal .alert {
-  background-color: #374151 !important;
-  border-color: #ef4444 !important;
-  color: #f9fafb !important;
-}
-
-.modal .alert-error {
-  background-color: rgba(239, 68, 68, 0.1) !important;
-  border-color: #ef4444 !important;
-  color: #fca5a5 !important;
-}ors */
-html {
-  background-color: #111827 !important;
-}
-
-body {
-  background-color: #111827 !important;
-  color: #f9fafb;
-}
-
-#root {
-  background-color: #111827 !important;
-  min-height: 100vh;
-}
-
-/* Ensure cards and components use proper theme colors */
-.bg-base-100 {
-  background-color: #1f2937 !important;
-}
-
-.bg-base-200 {
-  background-color: #111827 !important;
-}
-
-.bg-base-300 {
-  background-color: #374151 !important;
-}
-
-/* Dark theme for inputs and form elements */
-.input {
-  background-color: #374151 !important;
-  border-color: #4b5563 !important;
-  color: #f9fafb !important;
-}
-
-.input:focus {
-  border-color: #10b981 !important;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2) !important;
-}
-
-.input::placeholder {
-  color: #9ca3af !important;
-}
-
-.select {
-  background-color: #374151 !important;
-  border-color: #4b5563 !important;
-  color: #f9fafb !important;
-}
-
-/* Ensure text is visible on dark backgrounds */
-.text-base-content {
-  color: #f9fafb !important;
-}
-
-.text-base-content\/70 {
-  color: rgba(249, 250, 251, 0.7) !important;
-}
-
-.text-base-content\/60 {
-  color: rgba(249, 250, 251, 0.6) !important;
-}
-
-.text-base-content\/90 {
-  color: rgba(249, 250, 251, 0.9) !important;
-}
-
-/* Ensure all text elements are visible */
-h1, h2, h3, h4, h5, h6, p, span, div {
-  color: inherit;
-}
-
-/* Specific text color for headings and labels */
-.font-semibold, .font-medium, .card-title {
-  color: #f9fafb !important;
-}
-
-/* Gaming gradient overrides for branding */
-.bg-gradient-to-r.from-primary.to-secondary {
-  background: linear-gradient(to right, #10b981, #f97316) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-}
-
-.bg-gradient-to-r.from-emerald-500.to-orange-500 {
-  background: linear-gradient(to right, #10b981, #f97316) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-}
-
-/* Ensure gradient text is not overridden */
-.text-transparent {
-  -webkit-text-fill-color: transparent !important;
-  color: transparent !important;
-}
-
-/* Override any remaining light backgrounds */
-.bg-white {
-  background-color: #1f2937 !important;
-}
-
-.bg-gray-50 {
-  background-color: #374151 !important;
-}
-
-.bg-gray-100 {
-  background-color: #374151 !important;
-}
-
-/* Override DaisyUI tabs styling */
-.tabs-boxed {
-  background-color: #374151 !important;
-}
-
-.tab-active {
-  background-color: #10b981 !important;
-  color: #ffffff !important;
-}
-
-/* Force the main profile container to be dark */
-.bg-gradient-to-r.from-base-100.to-base-200 {
-  background: linear-gradient(to right, #1f2937, #111827) !important;
-}
-
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-html {
-  height: 100%;
-}
-
-body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  width: 100%;
-  min-height: 100vh;
-}
-
-/* Custom utilities for better text handling */
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
