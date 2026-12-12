@@ -346,6 +346,36 @@ namespace SavePoint.DAL.Repositories
 			_context.ChangeTracker.Clear();
 		}
 
+		public async Task<Guid> AddOrGetAsync(Game game)
+		{
+			if (game.ExternalId is not long externalId)
+				throw new ArgumentException("The game needs an IGDB id.", nameof(game));
+
+			try
+			{
+				await AddRangeAsync(new[] { game });
+			}
+			catch (DbUpdateException)
+			{
+				// Another request may have saved the same IGDB game first: the unique index on ExternalId
+				// rejects this one. Return that game; anything else is a real failure.
+				_context.ChangeTracker.Clear();
+				var existing = await IdByExternalIdAsync(externalId);
+				if (existing is Guid id)
+					return id;
+				throw;
+			}
+
+			// A Steam-only game merged with this one keeps its own id, so read the id back.
+			return await IdByExternalIdAsync(externalId) ?? game.Id;
+		}
+
+		private async Task<Guid?> IdByExternalIdAsync(long externalId) =>
+			await _context.Games.AsNoTracking()
+				.Where(g => g.ExternalId == externalId)
+				.Select(g => (Guid?)g.Id)
+				.FirstOrDefaultAsync();
+
 		/// <summary>A game created from Steam's store data (no IGDB id) with this Steam app id, with its links loaded.</summary>
 		private async Task<Game?> GetSteamOnlyBySteamAppIdAsync(int steamAppId)
 		{

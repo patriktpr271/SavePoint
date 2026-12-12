@@ -41,6 +41,13 @@ namespace SavePoint.DAL.Repositories.Interfaces
 		/// <summary>Inserts new games (with their genre, platform and company links) in one save, then stops tracking them.</summary>
 		Task AddRangeAsync(IReadOnlyCollection<Game> games);
 
+		/// <summary>
+		/// Saves one new game (ExternalId set) like <see cref="AddRangeAsync"/> and returns the SavePoint id it ends up
+		/// under. If a game with the same IGDB id was saved meanwhile (the unique index rejects this one), returns that
+		/// game's id instead. Other failures are rethrown.
+		/// </summary>
+		Task<Guid> AddOrGetAsync(Game game);
+
 		/// <summary>Stops tracking everything loaded so far, so a long import does not keep it all in memory.</summary>
 		void ClearTracking();
 

@@ -343,5 +343,59 @@ namespace SavePoint.IntegrationTests.Database
             map.Should().ContainSingle();
             map[game.ExternalId!.Value].Should().Be(game.Id);
         }
+    
+        private static Game NewGame(long externalId, string name = "On-demand game") => new()
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = externalId,
+            Name = name,
+            ReleaseDate = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        [Fact]
+        public async Task AddOrGetAsync_NewGame_SavesAndReturnsItsId()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var repository = new GameRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var game = NewGame(UniqueExternalId());
+
+            var id = await repository.AddOrGetAsync(game);
+
+            id.Should().Be(game.Id);
+            (await repository.GetByExternalIdAsync(game.ExternalId))!.Id.Should().Be(game.Id);
+        }
+
+        [Fact]
+        public async Task AddOrGetAsync_SameExternalIdSavedMeanwhile_ReturnsTheExistingId()
+        {
+            var externalId = UniqueExternalId();
+            using var scope1 = _factory.Services.CreateScope();
+            using var scope2 = _factory.Services.CreateScope();
+            var context1 = scope1.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var repository1 = new GameRepository(context1);
+            var repository2 = new GameRepository(scope2.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var first = NewGame(externalId, "Saved first");
+            await repository2.AddRangeAsync(new[] { first });
+
+            var id = await repository1.AddOrGetAsync(NewGame(externalId, "Saved second"));
+
+            id.Should().Be(first.Id);
+            context1.Games.Count(g => g.ExternalId == externalId).Should().Be(1);
+        }
+
+        [Fact]
+        public async Task AddOrGetAsync_OtherFailure_Throws()
+        {
+            using var scope = _factory.Services.CreateScope();
+            var repository = new GameRepository(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            var game = NewGame(UniqueExternalId());
+            game.Name = null!;
+
+            var act = () => repository.AddOrGetAsync(game);
+
+            await act.Should().ThrowAsync<DbUpdateException>();
+        }
     }
 }
