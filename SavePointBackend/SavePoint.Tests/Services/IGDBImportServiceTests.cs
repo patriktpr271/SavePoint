@@ -100,6 +100,20 @@ namespace SavePoint.Tests.Services
             condition.Should().NotContain(";");
         }
 
+        [Fact]
+        public void IgdbGameFilter_LetsInGamesWithOneRatingOrOneHype()
+        {
+            IgdbGameFilter.MinRatingCount.Should().Be(1);
+            IgdbGameFilter.MinHypes.Should().Be(1);
+            IgdbGameFilter.Condition.Should().Contain("(total_rating_count >= 1 | hypes >= 1)");
+        }
+
+        [Fact]
+        public void IgdbGameFilter_OnDemandCondition_KeepsGameTypesAndEditionRuleOnly()
+        {
+            IgdbGameFilter.OnDemandCondition.Should().Be("game_type = (0,4,8,9,10) & version_parent = null");
+        }
+
         // Note: Integration tests with actual IGDB client would be needed for full testing
         // These would require API keys and network access, making them integration tests
         // rather than unit tests. For now, we focus on testing the service structure

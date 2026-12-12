@@ -16,16 +16,24 @@ namespace SavePoint.BusinessLogic.Services
 		public static readonly int[] IncludedGameTypes = { 0, 4, 8, 9, 10 };
 
 		/// <summary>
-		/// Released games need at least this many ratings on IGDB (user and critic ratings together).
-		/// This is the "people play and review it" signal. Raise it for a smaller catalogue.
+		/// Released games need at least this many ratings on IGDB (user and critic ratings together):
+		/// at least one person rated it. Most full games on IGDB (about 240,000 in 2026-12) have none.
+		/// Raise it for a smaller catalogue.
 		/// </summary>
-		public const int MinRatingCount = 10;
+		public const int MinRatingCount = 1;
 
 		/// <summary>
 		/// Upcoming games have no ratings yet, so they are let in by hype instead: the number of
-		/// people who follow the game on IGDB before release.
+		/// people who follow the game on IGDB before release: at least one person follows it.
 		/// </summary>
-		public const int MinHypes = 10;
+		public const int MinHypes = 1;
+
+		/// <summary>
+		/// The condition for games a visitor picks from an IGDB search: a game of its own, not an edition.
+		/// No cover or rating needed, since someone asked for it by name. Same form as <see cref="Condition"/>.
+		/// </summary>
+		public static string OnDemandCondition =>
+			$"game_type = ({string.Join(",", IncludedGameTypes)}) & version_parent = null";
 
 		/// <summary>
 		/// The condition for an IGDB "where" clause (without the "where" keyword and the closing ";").
@@ -33,8 +41,7 @@ namespace SavePoint.BusinessLogic.Services
 		/// which IGDB stores as versions of the main game.
 		/// </summary>
 		public static string Condition =>
-			$"game_type = ({string.Join(",", IncludedGameTypes)}) & " +
-			"version_parent = null & " +
+			$"{OnDemandCondition} & " +
 			"cover != null & " +
 			$"(total_rating_count >= {MinRatingCount} | hypes >= {MinHypes})";
 	}
