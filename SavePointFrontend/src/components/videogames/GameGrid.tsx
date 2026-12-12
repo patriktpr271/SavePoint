@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import GameCard from '../GameCard';
+import IgdbResults from '../IgdbResults';
+import { useIgdbFallback } from '../../hooks/useIgdbFallback';
+import { useGameDialog } from '../../contexts/GameDialogContext';
 import { GameCardDto } from '../../interfaces/types';
 import { GameFilters, GameSearchResponse } from '../../interfaces/videogames/types';
 
@@ -117,6 +120,23 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
     return pages;
   };
 
+  // IGDB results can't honour genre, platform, company, rating or year filters: only plain searches ask.
+  const onlySearch =
+    !!filters.search &&
+    !filters.genres?.length &&
+    !filters.platforms?.length &&
+    !filters.companies?.length &&
+    filters.minRating === undefined &&
+    filters.maxRating === undefined &&
+    filters.fromYear === undefined &&
+    filters.toYear === undefined;
+  const igdb = useIgdbFallback(
+    filters.search ?? '',
+    loading || paginationLoading || error ? null : pagination.totalCount,
+    onlySearch && pagination.pageNumber === 1,
+  );
+  const dialog = useGameDialog();
+
   const heading = filters.search ? `Results for “${filters.search}”` : 'All games';
 
   return (
@@ -157,7 +177,9 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
             </button>
           )}
         </div>
-      ) : (
+      ) : null}
+
+      {!loading && !error && games.length > 0 && (
         <>
           <ul
             className={`grid grid-cols-2 gap-x-4 gap-y-8 transition-opacity sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 ${
@@ -217,6 +239,10 @@ const GameGrid: React.FC<GameGridProps> = ({ filters, onClearFilters }) => {
             </nav>
           )}
         </>
+      )}
+
+      {!loading && !error && (
+        <IgdbResults games={igdb.games} loading={igdb.loading} onPicked={(game) => dialog?.openGame(game)} />
       )}
     </section>
   );

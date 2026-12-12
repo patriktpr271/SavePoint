@@ -8,6 +8,8 @@ import Modal from '../components/ui/Modal';
 import ListFormModal, { type ListFormValues } from '../components/ListFormModal';
 import ReportListDialog from '../components/ReportListDialog';
 import { coverSrc, handleCoverError, releaseYear } from '../lib/games';
+import IgdbResults from '../components/IgdbResults';
+import { useIgdbFallback } from '../hooks/useIgdbFallback';
 import { 
   ArrowLeft,
   Edit,
@@ -36,6 +38,10 @@ const ListDetailPage: React.FC = () => {
   const [gameSearchQuery, setGameSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GameCardDto[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
+  // Local matches for the current term; null while unknown. Drives the IGDB fallback.
+  const [searchTotal, setSearchTotal] = useState<number | null>(null);
+  // This box searches on every keystroke; IGDB gets the term once typing pauses.
+  const [igdbTerm, setIgdbTerm] = useState('');
   const [editValues, setEditValues] = useState<ListFormValues | null>(null);
   const [showReport, setShowReport] = useState(false);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
@@ -71,7 +77,19 @@ const ListDetailPage: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const t = setTimeout(() => setIgdbTerm(gameSearchQuery), 350);
+    return () => clearTimeout(t);
+  }, [gameSearchQuery]);
+
+  const igdb = useIgdbFallback(
+    igdbTerm,
+    igdbTerm === gameSearchQuery && !searchLoading ? searchTotal : null,
+    showAddGameModal,
+  );
+
   const searchGames = async (query: string) => {
+    setSearchTotal(null);
     if (!query.trim()) {
       setSearchResults([]);
       return;
@@ -86,6 +104,7 @@ const ListDetailPage: React.FC = () => {
       if (response.ok) {
         const data = await response.json();
         setSearchResults(data.items || []);
+        setSearchTotal(data.totalCount ?? (data.items || []).length);
       }
     } catch (error) {
       console.error('Error searching games:', error);
@@ -471,9 +490,19 @@ const ListDetailPage: React.FC = () => {
                 })}
               </ul>
             ) : gameSearchQuery ? (
-              <p className="py-8 text-center text-sm text-muted">No games match “{gameSearchQuery}”.</p>
+              igdb.games.length > 0 ? null : (
+                <p className="py-8 text-center text-sm text-muted">No games match “{gameSearchQuery}”.</p>
+              )
             ) : (
               <p className="py-8 text-center text-sm text-muted">Start typing a game's name.</p>
+            )}
+            {gameSearchQuery && !searchLoading && (
+              <IgdbResults
+                games={igdb.games}
+                loading={igdb.loading}
+                className={searchResults.length > 0 ? 'mt-6' : 'mt-2'}
+                onPicked={(game) => addGameToList(game.id)}
+              />
             )}
           </div>
 
