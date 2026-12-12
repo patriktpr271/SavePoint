@@ -15,12 +15,54 @@ namespace SavePoint.Host.Controllers
 		public const int MaxFilterValues = 20;
 		public const int MaxPageNumber = 1000;
 
-		private readonly IGameService _gameService;
+		public const int MinIgdbSearchLength = 3;
 
-		public GameController(IGameService gameService)
+		private readonly IGameService _gameService;
+		private readonly IIgdbFallbackService _igdbFallback;
+
+		public GameController(IGameService gameService, IIgdbFallbackService igdbFallback)
 		{
 			_gameService = gameService;
+			_igdbFallback = igdbFallback;
 		}
+
+		/// <summary>
+		/// IGDB games matching the term that aren't in SavePoint yet (at most 10). The frontend asks only when
+		/// a local search finds few games. Anonymous, rate-limited per client and capped site-wide.
+		/// </summary>
+		[HttpGet("igdb-search")]
+		[OutputCache(NoStore = true)]
+		[EnableRateLimiting(HostingConfiguration.IgdbSearchRateLimitPolicy)]
+		public async Task<IActionResult> SearchIgdb([FromQuery] string? q)
+		{
+			var term = q?.Trim() ?? string.Empty;
+			if (term.Length < MinIgdbSearchLength || term.Length > MaxSearchLength)
+				return BadRequest(new { Message = $"Search text must be {MinIgdbSearchLength} to {MaxSearchLength} characters." });
+
+			var result = await _igdbFallback.SearchAsync(term, HttpContext.RequestAborted);
+			return result.Status == IgdbFallbackStatus.Ok
+				? Ok(result.Games.Select(g => new { g.IgdbId, g.Name, g.CoverUrl, g.ReleaseYear }))
+				: Failure(result.Status);
+		}
+
+		/// <summary>Imports the IGDB game a visitor picked (or finds it, if already imported) and returns its SavePoint id.</summary>
+		[HttpPost("igdb/{igdbId:long}/import")]
+		[EnableRateLimiting(HostingConfiguration.IgdbImportRateLimitPolicy)]
+		public async Task<IActionResult> ImportIgdbGame(long igdbId)
+		{
+			var result = await _igdbFallback.ImportAsync(igdbId, HttpContext.RequestAborted);
+			return result.Status == IgdbFallbackStatus.Ok ? Ok(new { Id = result.GameId }) : Failure(result.Status);
+		}
+
+		private IActionResult Failure(IgdbFallbackStatus status) => status switch
+		{
+			IgdbFallbackStatus.NotFound => NotFound(new { Message = "IGDB has no such game." }),
+			IgdbFallbackStatus.QuotaExceeded => StatusCode(StatusCodes.Status429TooManyRequests,
+				new { Message = "Too many games were added today. Try again tomorrow." }),
+			IgdbFallbackStatus.Busy => StatusCode(StatusCodes.Status429TooManyRequests,
+				new { Message = "IGDB is busy. Try again in a moment." }),
+			_ => StatusCode(StatusCodes.Status503ServiceUnavailable, new { Message = "IGDB can't be reached right now." }),
+		};
 
 		[HttpGet]
 		[EnableRateLimiting(HostingConfiguration.SearchRateLimitPolicy)]

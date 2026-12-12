@@ -14,6 +14,8 @@ namespace SavePoint.Host.Configuration
     {
         public const string AuthRateLimitPolicy = "auth";
         public const string SearchRateLimitPolicy = "search";
+        public const string IgdbSearchRateLimitPolicy = "igdb-search";
+        public const string IgdbImportRateLimitPolicy = "igdb-import";
 
         /// <summary>Rate-limit partition for a client: its IPv4 address, or its IPv6 /64 network.</summary>
         public static string ClientKey(HttpContext http)
@@ -80,6 +82,8 @@ namespace SavePoint.Host.Configuration
                 var perIpBurst = configuration.GetValue("RateLimit:PerIpBurst", 100);
                 var writesPerUserPerMinute = configuration.GetValue("RateLimit:WritesPerUserPerMinute", 30);
                 var searchConcurrency = configuration.GetValue("RateLimit:SearchConcurrency", 8);
+                var igdbSearchesPerMinute = configuration.GetValue("RateLimit:IgdbSearchesPerMinute", 20);
+                var igdbImportsPerMinute = configuration.GetValue("RateLimit:IgdbImportsPerMinute", 10);
 
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
@@ -135,6 +139,23 @@ namespace SavePoint.Host.Configuration
                             QueueLimit = searchConcurrency * 2,
                             QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
                         }));
+
+                // IGDB searches and imports for visitors: per client. The site-wide caps (calls at once,
+                // imports a day) are in IgdbOnDemandGate.
+                options.AddPolicy(IgdbSearchRateLimitPolicy, http =>
+                    RateLimitPartition.GetFixedWindowLimiter(ClientKey(http), _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = igdbSearchesPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+                options.AddPolicy(IgdbImportRateLimitPolicy, http =>
+                    RateLimitPartition.GetFixedWindowLimiter(ClientKey(http), _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = igdbImportsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
 
                 options.OnRejected = async (context, token) =>
                 {
