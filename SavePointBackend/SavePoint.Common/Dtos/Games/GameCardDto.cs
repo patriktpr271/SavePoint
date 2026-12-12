@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace SavePoint.Common.Dtos.Games
 {
@@ -13,5 +13,8 @@ namespace SavePoint.Common.Dtos.Games
 
         /// <summary>Steam app id, for a "Play on Steam" link (steam://rungameid/...). Null if not on Steam.</summary>
         public int? SteamAppId { get; set; }
+
+        /// <summary>Adult (sexual) content; such games are only listed for users who turned on "Show adult games".</summary>
+        public bool IsAdult { get; set; }
     }
 }

@@ -12,7 +12,13 @@ import {
 } from '../../lib/adminApi';
 import type { AdminOutletContext } from './AdminLayout';
 
-type Tab = 'reported' | 'all';
+type Tab = 'reported' | 'flagged' | 'all';
+
+const tabs: { value: Tab; label: string }[] = [
+  { value: 'reported', label: 'Reported' },
+  { value: 'flagged', label: 'Flagged' },
+  { value: 'all', label: 'All lists' },
+];
 
 const visibilities: { value: ListVisibility; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -20,7 +26,7 @@ const visibilities: { value: ListVisibility; label: string }[] = [
   { value: 'private', label: 'Private' },
 ];
 
-const toTab = (value: string | null): Tab => (value === 'all' ? 'all' : 'reported');
+const toTab = (value: string | null): Tab => (value === 'all' || value === 'flagged' ? value : 'reported');
 const toVisibility = (value: string | null): ListVisibility =>
   value === 'public' || value === 'private' ? value : 'all';
 
@@ -98,7 +104,13 @@ const AdminListsPage: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setData(tab === 'reported' ? await adminApi.reportedLists(page) : await adminApi.lists({ search, visibility, page }));
+      setData(
+        tab === 'reported'
+          ? await adminApi.reportedLists(page)
+          : tab === 'flagged'
+            ? await adminApi.flaggedLists(page)
+            : await adminApi.lists({ search, visibility, page }),
+      );
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -128,6 +140,9 @@ const AdminListsPage: React.FC = () => {
   const handleDismiss = (list: AdminList) =>
     act(list, () => adminApi.dismissListReports(list.id), `Dismissed the reports on “${list.name}”.`);
 
+  const handleClearFlag = (list: AdminList) =>
+    act(list, () => adminApi.clearListFlag(list.id), `Marked “${list.name}” as fine.`);
+
   const act = async (list: AdminList, run: () => Promise<void>, done: string) => {
     setBusyId(list.id);
     setNotice(null);
@@ -153,15 +168,15 @@ const AdminListsPage: React.FC = () => {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div role="group" aria-label="Show" className="join">
-          {(['reported', 'all'] as const).map((t) => (
+          {tabs.map((t) => (
             <button
-              key={t}
+              key={t.value}
               type="button"
-              aria-pressed={tab === t}
-              onClick={() => updateParams({ tab: t })}
-              className={`btn btn-sm join-item ${tab === t ? 'btn-primary' : 'border-base-300 bg-base-100 font-medium'}`}
+              aria-pressed={tab === t.value}
+              onClick={() => updateParams({ tab: t.value })}
+              className={`btn btn-sm join-item ${tab === t.value ? 'btn-primary' : 'border-base-300 bg-base-100 font-medium'}`}
             >
-              {t === 'reported' ? 'Reported' : 'All lists'}
+              {t.label}
             </button>
           ))}
         </div>
@@ -228,6 +243,12 @@ const AdminListsPage: React.FC = () => {
                         </div>
                         <div className="truncate text-xs text-muted">by @{l.ownerUserName}</div>
                         {l.description && <p className="mt-1 line-clamp-2 text-sm text-base-content/80">{l.description}</p>}
+                        {l.moderationFlag && (
+                          <p className="mt-1 text-xs text-base-content/80">
+                            <span className="badge badge-warning badge-sm mr-1.5">Flagged</span>
+                            {l.moderationFlag}
+                          </p>
+                        )}
                       </td>
                       <td className="whitespace-nowrap">
                         {l.openReportCount > 0 ? (
@@ -256,6 +277,11 @@ const AdminListsPage: React.FC = () => {
                             Dismiss
                           </button>
                         )}
+                        {l.moderationFlag && (
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={busyId === l.id} onClick={() => handleClearFlag(l)}>
+                            Mark as fine
+                          </button>
+                        )}
                         <button type="button" className="btn btn-ghost btn-sm text-error" disabled={busyId === l.id} onClick={() => handleDelete(l)}>
                           Delete
                         </button>
@@ -268,7 +294,11 @@ const AdminListsPage: React.FC = () => {
               {data && data.items.length === 0 && (
                 <tr>
                   <td colSpan={colSpan} className="py-10 text-center text-base-content/75">
-                    {tab === 'reported' ? 'Nothing reported right now.' : search ? `No lists match “${search}”.` : 'No lists here yet.'}
+                    {tab === 'reported'
+                      ? 'Nothing reported right now.'
+                      : tab === 'flagged'
+                        ? 'Nothing flagged by the content check.'
+                        : search ? `No lists match “${search}”.` : 'No lists here yet.'}
                   </td>
                 </tr>
               )}

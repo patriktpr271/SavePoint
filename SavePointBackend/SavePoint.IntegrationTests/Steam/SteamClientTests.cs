@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using SavePoint.Host.Services.Steam;
 
 namespace SavePoint.IntegrationTests.Steam
@@ -163,6 +163,27 @@ namespace SavePoint.IntegrationTests.Steam
             app.Windows.Should().BeTrue();
             app.Linux.Should().BeFalse();
             app.CoverUrl.Should().EndWith("/620/library_600x900.jpg");
+        }
+
+        [Fact]
+        public async Task ContentDescriptors_AreRead()
+        {
+            const string body = """
+                {"620":{"success":true,"data":{"type":"game","name":"Adult Game",
+                  "content_descriptors":{"ids":[1,3],"notes":"Sexual content."}}}}
+                """;
+
+            var app = await Client(HttpStatusCode.OK, body).GetAppDetailsAsync(620);
+
+            app!.ContentDescriptorIds.Should().Equal(1, 3);
+        }
+
+        [Fact]
+        public async Task NoContentDescriptors_GivesAnEmptyList()
+        {
+            var app = await Client(HttpStatusCode.OK).GetAppDetailsAsync(620);
+
+            app!.ContentDescriptorIds.Should().BeEmpty();
         }
 
         [Fact]

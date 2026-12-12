@@ -11,6 +11,8 @@ import { requestSignIn } from '../lib/signInPrompt';
 import PlayOnSteamButton from './PlayOnSteamButton';
 import SteamStatsSection from './SteamStatsSection';
 import PsnTrophiesSection from './PsnTrophiesSection';
+import AdultGameNotice from './AdultGameNotice';
+import { loadGameDetails } from '../lib/adultContent';
 
 interface GameDetailsModalProps {
   game: GameCardDto;
@@ -104,25 +106,30 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Set when the game is adult and the viewer hasn't turned adult games on: the dialog shows a notice instead.
+  const [adultHidden, setAdultHidden] = useState<{ signedIn: boolean } | null>(null);
   const { statusOf, setStatus } = useTracking();
 
-  const fetchGameDetails = async (gameId: string) => {
+  const fetchGameDetails = async (gameId: string, showAdult = false) => {
     setLoading(true);
     setError(null);
-    try {
-      const response = await fetch(`/api/game/${gameId}`);
-      if (!response.ok) throw new Error(`The server answered with status ${response.status}.`);
-      setGameDetails(await response.json());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'The request failed.');
-    } finally {
-      setLoading(false);
+    const result = await loadGameDetails(gameId, showAdult);
+    if (result.kind === 'ok') {
+      setGameDetails(result.game);
+      setAdultHidden(null);
+    } else if (result.kind === 'adult') {
+      setGameDetails(null);
+      setAdultHidden({ signedIn: result.signedIn });
+    } else {
+      setError(result.message);
     }
+    setLoading(false);
   };
 
+  // Loads again after signing in or changing the adult games setting.
   useEffect(() => {
     if (isOpen && game.id) fetchGameDetails(game.id);
-  }, [isOpen, game.id]);
+  }, [isOpen, game.id, user?.id, user?.showAdultGames]);
 
   const details: GameDetailDto = gameDetails ?? ({
     ...game,
@@ -151,6 +158,14 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
     }
   };
 
+  if (adultHidden) {
+    return (
+      <Modal open={isOpen} onClose={onClose} labelledBy={titleId} className="max-w-xl" testId="game-details-modal">
+        <AdultGameNotice titleId={titleId} signedIn={adultHidden.signedIn} onShowAnyway={() => fetchGameDetails(game.id, true)} />
+      </Modal>
+    );
+  }
+
   return (
     <Modal open={isOpen} onClose={onClose} labelledBy={titleId} className="max-w-4xl" testId="game-details-modal">
       <div className="grid gap-6 p-5 pt-12 sm:grid-cols-[180px_1fr] sm:gap-8 sm:p-8">
@@ -170,6 +185,9 @@ const GameDetailsModal: React.FC<GameDetailsModalProps> = ({ game, isOpen, onClo
             </h2>
           )}
           <p className={`mt-2 text-base-content/65 ${nameKnown ? "" : "invisible"}`}>
+            {details.isAdult && (
+              <span className="mr-2 rounded-[3px] bg-error px-1.5 py-0.5 text-xs font-semibold text-error-content">18+</span>
+            )}
             {releaseYear(details.releaseDate)}
             {developers.length > 0 && <>, by {developers.map((c) => c.name).join(' and ')}</>}
           </p>

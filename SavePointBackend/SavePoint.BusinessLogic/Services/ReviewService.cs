@@ -137,9 +137,9 @@ namespace SavePoint.BusinessLogic.Services
             return await _reviewRepository.GetReviewCountForGameAsync(gameId);
         }
 
-        public async Task<(IEnumerable<ReviewDto> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null)
+        public async Task<(IEnumerable<ReviewDto> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null, bool includeAdult = true)
         {
-            var (reviews, totalCount) = await _reviewRepository.GetPagedAsync(pageNumber, pageSize, gameId, userId);
+            var (reviews, totalCount) = await _reviewRepository.GetPagedAsync(pageNumber, pageSize, gameId, userId, includeAdult);
             var reviewDtos = reviews.ToDtos();
             return (reviewDtos, totalCount);
         }

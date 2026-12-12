@@ -312,6 +312,32 @@ namespace SavePoint.Host.Controllers
             return Ok(await DescribeAsync(user, User.SignedInWithTwoFactor()));
         }
 
+        /// <summary>Turns "Show adult games" on or off. Turning it on needs the 18+ confirmation.</summary>
+        [HttpPut("me/content-settings")]
+        [Authorize]
+        public async Task<IActionResult> UpdateContentSettings([FromBody] ContentSettingsDto dto)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null)
+            {
+                return Unauthorized();
+            }
+
+            if (dto.ShowAdultGames && !dto.ConfirmAdult)
+            {
+                return BadRequest(new { message = "Confirm that you are 18 or older to show adult games.", errorCode = "ADULT_CONFIRMATION_REQUIRED" });
+            }
+
+            user.ShowAdultGames = dto.ShowAdultGames;
+            var result = await _userManager.UpdateAsync(user);
+            if (!result.Succeeded)
+            {
+                return BadRequest(new { message = "Couldn't save the setting. Try again." });
+            }
+
+            return Ok(new { showAdultGames = user.ShowAdultGames });
+        }
+
         // ---- Helpers -----------------------------------------------------------------------------
 
         private async Task<object> DescribeAsync(ApplicationUser user, bool signedInWithTwoFactor) => new
@@ -326,6 +352,7 @@ namespace SavePoint.Host.Controllers
             signedInWithTwoFactor,
             // Lets the frontend explain why the admin area is closed.
             adminNeedsTwoFactor = _account.RequireAdminTwoFactor && !signedInWithTwoFactor,
+            showAdultGames = user.ShowAdultGames,
         };
 
         private async Task TrySendConfirmationAsync(ApplicationUser user)

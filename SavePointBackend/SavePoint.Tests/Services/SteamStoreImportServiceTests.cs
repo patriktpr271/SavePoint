@@ -86,6 +86,37 @@ namespace SavePoint.Tests.Services
             game.GameGenres.Select(g => g.GenreId).Should().Equal(rpg);
             game.GamePlatforms.Select(p => p.PlatformId).Should().Equal(windows);
             game.GameCompanies.Should().ContainSingle().Which.Should().Match<GameCompany>(c => c.CompanyId == studio && c.Role == CompanyRole.Developer);
+            game.IsAdult.Should().BeFalse();
+        }
+
+        [Theory]
+        [InlineData(new[] { 1, 3 }, true)]
+        [InlineData(new[] { 1, 2, 5 }, false)]
+        public void ToGame_SetsIsAdultFromContentDescriptors(int[] descriptors, bool adult)
+        {
+            var app = App(7);
+            app.ContentDescriptorIds = descriptors.ToList();
+
+            var game = SteamStoreImportService.ToGame(app, new Dictionary<string, Guid>(), new Dictionary<string, Guid>(), new Dictionary<string, Guid>());
+
+            game.IsAdult.Should().Be(adult);
+        }
+
+        [Fact]
+        public async Task BackfillAdultFlags_FlagsSteamOnlyAdultGames()
+        {
+            _games.Setup(r => r.GetSteamOnlyAppIdsAsync()).ReturnsAsync(new List<int> { 1, 2, 3 });
+            _store.Setup(s => s.GetAppDetailsAsync(1, default)).ReturnsAsync(new SteamAppDetails { AppId = 1, ContentDescriptorIds = { 3 } });
+            _store.Setup(s => s.GetAppDetailsAsync(2, default)).ReturnsAsync(new SteamAppDetails { AppId = 2, ContentDescriptorIds = { 1, 2 } });
+            _store.Setup(s => s.GetAppDetailsAsync(3, default)).ReturnsAsync((SteamAppDetails?)null);
+            IReadOnlyCollection<int>? flagged = null;
+            _games.Setup(r => r.SetAdultBySteamAppIdsAsync(It.IsAny<IReadOnlyCollection<int>>()))
+                .Callback((IReadOnlyCollection<int> ids) => flagged = ids).ReturnsAsync(1);
+
+            var updated = await _service.BackfillAdultFlagsAsync();
+
+            updated.Should().Be(1);
+            flagged.Should().Equal(1);
         }
     }
 }

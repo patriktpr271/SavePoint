@@ -169,6 +169,18 @@ namespace SavePoint.DAL.Repositories
             return await PageListsAsync(lists, ordered, page, pageSize);
         }
 
+        public async Task<AdminListPageDto> GetFlaggedListsAsync(int page, int pageSize)
+        {
+            var lists = _context.UserLists.AsNoTracking().Where(l => l.ModerationFlag != null);
+            var ordered = ProjectLists(lists.OrderByDescending(l => l.ModerationCheckedAt).ThenBy(l => l.Id));
+            return await PageListsAsync(lists, ordered, page, pageSize);
+        }
+
+        public async Task<bool> ClearModerationFlagAsync(Guid listId) =>
+            await _context.UserLists
+                .Where(l => l.Id == listId && l.ModerationFlag != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ModerationFlag, (string?)null)) > 0;
+
         public async Task<AdminListPageDto> GetListsAsync(AdminListQuery query)
         {
             var lists = _context.UserLists.AsNoTracking();
@@ -252,6 +264,7 @@ namespace SavePoint.DAL.Repositories
                     IsPublic = l.IsPublic,
                     IsDefault = l.IsDefault,
                     GameCount = l.UserListItems.Count,
+                    ModerationFlag = l.ModerationFlag,
                 },
             });
 

@@ -45,6 +45,14 @@ namespace SavePoint.Host.Services
                 {
                     recurringJobs.RemoveIfExists(AccountCleanupJob.RecurringJobId);
                 }
+
+                // Hourly content check of lists not checked yet (old lists, or saved while the moderation API was down).
+                recurringJobs.AddOrUpdate<SavePoint.BusinessLogic.Services.Moderation.ListModerationScanService>(
+                    SavePoint.BusinessLogic.Services.Moderation.ListModerationScanService.RecurringJobId,
+                    "default",
+                    job => job.ScanAsync(),
+                    Hangfire.Cron.Hourly(),
+                    new Hangfire.RecurringJobOptions { TimeZone = TimeZoneInfo.Utc });
                 
                 _logger.LogInformation("Recurring jobs initialized successfully");
             }

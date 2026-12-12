@@ -1,4 +1,4 @@
-﻿namespace SavePoint.Common.Dtos.Steam
+namespace SavePoint.Common.Dtos.Steam
 {
     /// <summary>The signed-in user's Steam link, for the profile page.</summary>
     public class SteamStatusDto
@@ -56,6 +56,9 @@ namespace SavePoint.Common.Dtos.Steam
         public bool Windows { get; set; }
         public bool Mac { get; set; }
         public bool Linux { get; set; }
+
+        /// <summary>Steam's content descriptor ids (1 some nudity, 2 violence, 3 adult only sexual content, 4 frequent nudity or sexual content, 5 general mature).</summary>
+        public List<int> ContentDescriptorIds { get; set; } = new();
     }
 }
 

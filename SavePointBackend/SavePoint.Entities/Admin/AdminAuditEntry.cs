@@ -31,5 +31,6 @@ namespace SavePoint.Entities.Admin
         public const string Delete = "Delete";
         public const string DeleteList = "DeleteList";
         public const string DismissListReports = "DismissListReports";
+        public const string ClearListFlag = "ClearListFlag";
     }
 }

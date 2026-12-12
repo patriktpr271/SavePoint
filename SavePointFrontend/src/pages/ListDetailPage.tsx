@@ -6,6 +6,7 @@ import { UserListDto, GameCardDto, AddGameToListDto, VoteOnListDto } from '../in
 import GameCard from '../components/GameCard';
 import Modal from '../components/ui/Modal';
 import ListFormModal, { type ListFormValues } from '../components/ListFormModal';
+import { readErrorMessage } from '../lib/apiError';
 import ReportListDialog from '../components/ReportListDialog';
 import { coverSrc, handleCoverError, releaseYear } from '../lib/games';
 import IgdbResults from '../components/IgdbResults';
@@ -43,6 +44,7 @@ const ListDetailPage: React.FC = () => {
   // This box searches on every keystroke; IGDB gets the term once typing pauses.
   const [igdbTerm, setIgdbTerm] = useState('');
   const [editValues, setEditValues] = useState<ListFormValues | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [showReport, setShowReport] = useState(false);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
 
@@ -264,13 +266,14 @@ const ListDetailPage: React.FC = () => {
       });
       if (response.ok) {
         setEditValues(null);
+        setEditError(null);
         fetchListDetail();
       } else {
-        setError('Failed to update list');
+        setEditError(await readErrorMessage(response, 'Failed to update list'));
       }
     } catch (err) {
       console.error('Error updating list:', err);
-      setError('Failed to update list');
+      setEditError('Failed to update list');
     }
   };
 
@@ -281,7 +284,7 @@ const ListDetailPage: React.FC = () => {
   };
 
   const isOwner = user && list && list.userId === user.id;
-  const canEdit = isOwner && !list?.isDefault;
+  const canDelete = isOwner && !list?.isDefault;
 
   if (loading) {
     return (
@@ -324,7 +327,7 @@ const ListDetailPage: React.FC = () => {
           <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             <span className="flex items-center gap-1.5">
               {list.isPublic ? <Unlock size={14} aria-hidden="true" /> : <Lock size={14} aria-hidden="true" />}
-              {list.isDefault ? 'Built-in list' : list.isPublic ? 'Public' : 'Private'}
+              {list.isDefault ? 'Built-in list · ' : ''}{list.isPublic ? 'Public' : 'Private'}
             </span>
             {list.userName && <span>By {list.userName}</span>}
             <span>{games.length} {games.length === 1 ? 'game' : 'games'}</span>
@@ -374,19 +377,18 @@ const ListDetailPage: React.FC = () => {
 
           {isOwner && (
             <>
-              {canEdit && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    onClick={() => setEditValues({ name: list.name, description: list.description, isPublic: list.isPublic })}
-                  >
-                    <Edit size={15} aria-hidden="true" /> Edit
-                  </button>
-                  <button type="button" className="btn btn-sm btn-ghost text-error" onClick={deleteList}>
-                    <Trash2 size={15} aria-hidden="true" /> Delete
-                  </button>
-                </>
+              {/* Built-in lists can be edited too (description and visibility), but not deleted. */}
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setEditValues({ name: list.name, description: list.description, isPublic: list.isPublic })}
+              >
+                <Edit size={15} aria-hidden="true" /> Edit
+              </button>
+              {canDelete && (
+                <button type="button" className="btn btn-sm btn-ghost text-error" onClick={deleteList}>
+                  <Trash2 size={15} aria-hidden="true" /> Delete
+                </button>
               )}
               <button type="button" className="btn btn-sm btn-primary" onClick={() => setShowAddGameModal(true)}>
                 <Plus size={15} aria-hidden="true" /> Add game
@@ -402,6 +404,16 @@ const ListDetailPage: React.FC = () => {
 
       {/* Games */}
       <section aria-label="Games in this list" className="mt-8">
+        {(list.hiddenAdultCount ?? 0) > 0 && (
+          <p className="mb-6 text-sm text-muted" data-testid="hidden-adult-games">
+            {list.hiddenAdultCount} adult {list.hiddenAdultCount === 1 ? 'game is' : 'games are'} hidden.{' '}
+            {user ? (
+              <Link to="/profile#adult-content" className="link">Turn on adult games</Link>
+            ) : (
+              'Sign in and turn on adult games to see them.'
+            )}
+          </p>
+        )}
         {games.length > 0 ? (
           <ul className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {games.map((game) => (
@@ -521,7 +533,12 @@ const ListDetailPage: React.FC = () => {
           values={editValues}
           onChange={setEditValues}
           onSubmit={saveEdit}
-          onClose={() => setEditValues(null)}
+          error={editError}
+          nameLocked={list.isDefault}
+          onClose={() => {
+            setEditValues(null);
+            setEditError(null);
+          }}
         />
       )}
 

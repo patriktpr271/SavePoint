@@ -32,6 +32,12 @@ namespace SavePoint.DAL.Repositories.Interfaces
         /// <summary>All lists, built-in ones included, newest first.</summary>
         Task<AdminListPageDto> GetListsAsync(AdminListQuery query);
 
+        /// <summary>Lists the content check flagged, newest first.</summary>
+        Task<AdminListPageDto> GetFlaggedListsAsync(int page, int pageSize);
+
+        /// <summary>Clears the content check's flag after an admin reviewed the list. Returns false if it wasn't flagged.</summary>
+        Task<bool> ClearModerationFlagAsync(Guid listId);
+
         /// <summary>How many lists have at least one open report (the overview's badge count).</summary>
         Task<int> CountListsWithOpenReportsAsync();
 

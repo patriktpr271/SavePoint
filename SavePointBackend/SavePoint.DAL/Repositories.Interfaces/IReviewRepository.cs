@@ -16,6 +16,6 @@ namespace SavePoint.DAL.Repositories.Interfaces
         Task<bool> ExistsAsync(Guid id);
         Task<double> GetAverageRatingForGameAsync(Guid gameId);
         Task<int> GetReviewCountForGameAsync(Guid gameId);
-        Task<(IEnumerable<Review> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null);
+        Task<(IEnumerable<Review> Reviews, int TotalCount)> GetPagedAsync(int pageNumber, int pageSize, Guid? gameId = null, string? userId = null, bool includeAdult = true);
     }
 }

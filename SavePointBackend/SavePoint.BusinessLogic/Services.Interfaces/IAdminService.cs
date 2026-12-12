@@ -32,5 +32,11 @@ namespace SavePoint.BusinessLogic.Services.Interfaces
         Task DeleteListAsync(Guid listId, string actingUserId);
 
         Task DismissListReportsAsync(Guid listId, string actingUserId);
+
+        /// <summary>Lists the content check flagged, newest first.</summary>
+        Task<AdminListPageDto> GetFlaggedListsAsync(int page, int pageSize);
+
+        /// <summary>Marks a flagged list as reviewed and fine. Audited.</summary>
+        Task ClearListFlagAsync(Guid listId, string actingUserId);
     }
 }

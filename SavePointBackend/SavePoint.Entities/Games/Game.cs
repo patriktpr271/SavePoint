@@ -1,4 +1,4 @@
-﻿using SavePoint.Entities.Lists;
+using SavePoint.Entities.Lists;
 using SavePoint.Entities.Reviews;
 using SavePoint.Entities.Popularity;
 using System;
@@ -19,6 +19,12 @@ namespace SavePoint.Entities.Games
 
 		/// <summary>Steam app id (from IGDB's external games), for "Play on Steam" links and Steam library import.</summary>
 		public int? SteamAppId { get; set; }
+
+		/// <summary>
+		/// Adult (sexual) content: IGDB theme "Erotic", an ESRB AO rating or Steam's "Adult Only Sexual Content" /
+		/// "Frequent Nudity or Sexual Content" descriptors (see AdultContentRules). Hidden unless the viewer opted in.
+		/// </summary>
+		public bool IsAdult { get; set; }
 
 		//navigation properties
 		public ICollection<GameGenre> GameGenres { get; set; } = new List<GameGenre>();

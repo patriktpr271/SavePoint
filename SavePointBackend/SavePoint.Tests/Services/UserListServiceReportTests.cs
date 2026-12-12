@@ -20,7 +20,7 @@ namespace SavePoint.Tests.Services
 
         public UserListServiceReportTests()
         {
-            _service = new UserListService(_lists.Object, _games.Object, _reports.Object);
+            _service = new UserListService(_lists.Object, _games.Object, _reports.Object, TestModeration.AllowAll);
         }
 
         private UserList GivenList(bool isPublic = true, string owner = "owner", bool isDefault = false)
