@@ -18,13 +18,14 @@ namespace SavePoint.Host.Controllers
 		public const int MinIgdbSearchLength = 3;
 
 		private readonly IGameService _gameService;
-		private readonly IIgdbFallbackService _igdbFallback;
 
-		public GameController(IGameService gameService, IIgdbFallbackService igdbFallback)
+		public GameController(IGameService gameService)
 		{
 			_gameService = gameService;
-			_igdbFallback = igdbFallback;
 		}
+
+		// The IGDB actions take IIgdbFallbackService per action: it needs the IGDB client, which can't be
+		// built without IGDB credentials, and the other game endpoints must keep working without them.
 
 		/// <summary>
 		/// IGDB games matching the term that aren't in SavePoint yet (at most 10). The frontend asks only when
@@ -33,13 +34,13 @@ namespace SavePoint.Host.Controllers
 		[HttpGet("igdb-search")]
 		[OutputCache(NoStore = true)]
 		[EnableRateLimiting(HostingConfiguration.IgdbSearchRateLimitPolicy)]
-		public async Task<IActionResult> SearchIgdb([FromQuery] string? q)
+		public async Task<IActionResult> SearchIgdb([FromQuery] string? q, [FromServices] IIgdbFallbackService igdbFallback)
 		{
 			var term = q?.Trim() ?? string.Empty;
 			if (term.Length < MinIgdbSearchLength || term.Length > MaxSearchLength)
 				return BadRequest(new { Message = $"Search text must be {MinIgdbSearchLength} to {MaxSearchLength} characters." });
 
-			var result = await _igdbFallback.SearchAsync(term, HttpContext.RequestAborted);
+			var result = await igdbFallback.SearchAsync(term, HttpContext.RequestAborted);
 			return result.Status == IgdbFallbackStatus.Ok
 				? Ok(result.Games.Select(g => new { g.IgdbId, g.Name, g.CoverUrl, g.ReleaseYear }))
 				: Failure(result.Status);
@@ -48,9 +49,9 @@ namespace SavePoint.Host.Controllers
 		/// <summary>Imports the IGDB game a visitor picked (or finds it, if already imported) and returns its SavePoint id.</summary>
 		[HttpPost("igdb/{igdbId:long}/import")]
 		[EnableRateLimiting(HostingConfiguration.IgdbImportRateLimitPolicy)]
-		public async Task<IActionResult> ImportIgdbGame(long igdbId)
+		public async Task<IActionResult> ImportIgdbGame(long igdbId, [FromServices] IIgdbFallbackService igdbFallback)
 		{
-			var result = await _igdbFallback.ImportAsync(igdbId, HttpContext.RequestAborted);
+			var result = await igdbFallback.ImportAsync(igdbId, HttpContext.RequestAborted);
 			return result.Status == IgdbFallbackStatus.Ok ? Ok(new { Id = result.GameId }) : Failure(result.Status);
 		}
 
