@@ -32,7 +32,7 @@ namespace SavePoint.IntegrationTests.Api
             }).CreateClient();
 
         private void SearchReturns(IgdbFallbackStatus status, params IgdbSearchHit[] games) =>
-            _fallback.Setup(f => f.SearchAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            _fallback.Setup(f => f.SearchAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new IgdbSearchOutcome(status, games));
 
         private void ImportReturns(IgdbFallbackStatus status, Guid? id = null) =>
@@ -52,6 +52,16 @@ namespace SavePoint.IntegrationTests.Api
             game.GetProperty("name").GetString().Should().Be("Clockwork Aquario");
             game.GetProperty("coverUrl").GetString().Should().Be("https://images.igdb.com/x.jpg");
             game.GetProperty("releaseYear").GetInt32().Should().Be(2021);
+        }
+
+        [Fact]
+        public async Task Search_Anonymous_AsksWithoutAdultGames()
+        {
+            SearchReturns(IgdbFallbackStatus.Ok);
+
+            await NewClient().GetAsync("/api/game/igdb-search?q=clockwork");
+
+            _fallback.Verify(f => f.SearchAsync("clockwork", false, It.IsAny<CancellationToken>()));
         }
 
         [Theory]

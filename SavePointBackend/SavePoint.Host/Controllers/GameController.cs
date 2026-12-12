@@ -47,7 +47,8 @@ namespace SavePoint.Host.Controllers
 			if (term.Length < MinIgdbSearchLength || term.Length > MaxSearchLength)
 				return BadRequest(new { Message = $"Search text must be {MinIgdbSearchLength} to {MaxSearchLength} characters." });
 
-			var result = await igdbFallback.SearchAsync(term, HttpContext.RequestAborted);
+			// Adult games stay out unless the viewer opted in, as in the catalogue search.
+			var result = await igdbFallback.SearchAsync(term, await _userManager.ShowsAdultGamesAsync(User), HttpContext.RequestAborted);
 			return result.Status == IgdbFallbackStatus.Ok
 				? Ok(result.Games.Select(g => new { g.IgdbId, g.Name, g.CoverUrl, g.ReleaseYear }))
 				: Failure(result.Status);

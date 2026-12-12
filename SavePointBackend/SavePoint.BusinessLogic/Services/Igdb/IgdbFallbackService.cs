@@ -38,7 +38,7 @@ namespace SavePoint.BusinessLogic.Services.Igdb
         internal static string CleanTerm(string term) =>
             Whitespace.Replace(term.Replace('"', ' ').Replace('\\', ' '), " ").Trim();
 
-        public async Task<IgdbSearchOutcome> SearchAsync(string term, CancellationToken ct)
+        public async Task<IgdbSearchOutcome> SearchAsync(string term, bool includeAdult, CancellationToken ct)
         {
             var cleaned = CleanTerm(term);
             var key = cleaned.ToLowerInvariant();
@@ -62,7 +62,10 @@ namespace SavePoint.BusinessLogic.Services.Igdb
 
             // Checked on every request, so games imported since the search was cached drop out.
             var inSavePoint = await _games.GetExistingExternalIdsAsync(hits.Select(h => h.IgdbId));
-            var games = hits.Where(h => !inSavePoint.Contains(h.IgdbId)).Take(MaxResults).ToList();
+            var games = hits
+                .Where(h => !inSavePoint.Contains(h.IgdbId) && (includeAdult || !h.IsAdult))
+                .Take(MaxResults)
+                .ToList();
             return new IgdbSearchOutcome(IgdbFallbackStatus.Ok, games);
         }
 

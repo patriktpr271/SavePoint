@@ -38,7 +38,7 @@ namespace SavePoint.Tests.Services.Igdb
                 .ReturnsAsync(Hits(Enumerable.Range(1, 14).Select(i => (long)i).ToArray()));
             _games.Setup(g => g.GetExistingExternalIdsAsync(It.IsAny<IEnumerable<long>>())).ReturnsAsync(new HashSet<long> { 2, 5 });
 
-            var result = await Service().SearchAsync("zelda", CancellationToken.None);
+            var result = await Service().SearchAsync("zelda", false, CancellationToken.None);
 
             result.Status.Should().Be(IgdbFallbackStatus.Ok);
             result.Games.Select(g => g.IgdbId).Should().Equal(1, 3, 4, 6, 7, 8, 9, 10, 11, 12);
@@ -50,8 +50,8 @@ namespace SavePoint.Tests.Services.Igdb
             _client.Setup(c => c.SearchAsync(It.IsAny<string>(), 20, It.IsAny<CancellationToken>())).ReturnsAsync(Hits(1));
             var service = Service();
 
-            await service.SearchAsync("Zelda", CancellationToken.None);
-            await service.SearchAsync(" zelda ", CancellationToken.None);
+            await service.SearchAsync("Zelda", false, CancellationToken.None);
+            await service.SearchAsync(" zelda ", false, CancellationToken.None);
 
             _client.Verify(c => c.SearchAsync(It.IsAny<string>(), 20, It.IsAny<CancellationToken>()), Times.Once);
             _games.Verify(g => g.GetExistingExternalIdsAsync(It.IsAny<IEnumerable<long>>()), Times.Exactly(2));
@@ -62,9 +62,26 @@ namespace SavePoint.Tests.Services.Igdb
         {
             _client.Setup(c => c.SearchAsync(It.IsAny<string>(), 20, It.IsAny<CancellationToken>())).ReturnsAsync(Hits());
 
-            await Service().SearchAsync("a\"b\\c", CancellationToken.None);
+            await Service().SearchAsync("a\"b\\c", false, CancellationToken.None);
 
             _client.Verify(c => c.SearchAsync("a b c", 20, It.IsAny<CancellationToken>()));
+        }
+
+        [Theory]
+        [InlineData(false, new long[] { 1, 3 })]
+        [InlineData(true, new long[] { 1, 2, 3 })]
+        public async Task Search_HidesAdultGames_UnlessTheViewerShowsThem(bool includeAdult, long[] expected)
+        {
+            _client.Setup(c => c.SearchAsync("zelda", 20, It.IsAny<CancellationToken>())).ReturnsAsync(new List<IgdbSearchHit>
+            {
+                new(1, "Game 1", null, 2001),
+                new(2, "Game 2", null, 2001, IsAdult: true),
+                new(3, "Game 3", null, 2001),
+            });
+
+            var result = await Service().SearchAsync("zelda", includeAdult, CancellationToken.None);
+
+            result.Games.Select(g => g.IgdbId).Should().Equal(expected);
         }
 
         [Fact]
@@ -74,8 +91,8 @@ namespace SavePoint.Tests.Services.Igdb
                 .ThrowsAsync(new HttpRequestException("down"));
             var service = Service();
 
-            (await service.SearchAsync("zelda", CancellationToken.None)).Status.Should().Be(IgdbFallbackStatus.Unavailable);
-            await service.SearchAsync("zelda", CancellationToken.None);
+            (await service.SearchAsync("zelda", false, CancellationToken.None)).Status.Should().Be(IgdbFallbackStatus.Unavailable);
+            await service.SearchAsync("zelda", false, CancellationToken.None);
 
             _client.Verify(c => c.SearchAsync(It.IsAny<string>(), 20, It.IsAny<CancellationToken>()), Times.Exactly(2));
         }

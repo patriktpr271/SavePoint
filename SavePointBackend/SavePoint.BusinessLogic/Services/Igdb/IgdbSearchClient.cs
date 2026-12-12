@@ -18,7 +18,7 @@ namespace SavePoint.BusinessLogic.Services.Igdb
             // The term is already free of quotes and backslashes (IgdbFallbackService cleans it).
             var games = await _client.QueryAsync<IGDB.Models.Game>(
                 IGDBClient.Endpoints.Games,
-                $"search \"{term}\"; fields id,name,cover.url,first_release_date; " +
+                $"search \"{term}\"; fields id,name,cover.url,first_release_date,{AdultContentRules.IgdbFields}; " +
                 $"where {IgdbGameFilter.OnDemandCondition}; limit {limit};");
 
             return games
@@ -27,7 +27,8 @@ namespace SavePoint.BusinessLogic.Services.Igdb
                     g.Id!.Value,
                     g.Name!,
                     IgdbImageUrl.ToCoverUrl(g.Cover?.Value?.Url, IgdbImageUrl.SmallCoverSize),
-                    g.FirstReleaseDate?.UtcDateTime.Year))
+                    g.FirstReleaseDate?.UtcDateTime.Year,
+                    AdultContentRules.IsAdult(g)))
                 .ToList();
         }
     }
